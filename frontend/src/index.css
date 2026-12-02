@@ -1,0 +1,127 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Design tokens. Warm-paper neutrals in light, cool sumi-ink in dark, with a
+   single teal accent and three semantic language hues (EN/JA/ES).
+--------------------------------------------------------------------------- */
+:root {
+  --bg: #faf8f5;
+  --surface: #ffffff;
+  --surface-2: #f3f0ea;
+  --fg: #1d1b17;
+  --muted: #6c675e;
+  --border: #e7e2d9;
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --accent-soft: #d7efec;
+  --lang-en: #2563eb;
+  --lang-ja: #e11d48;
+  --lang-es: #c2650a;
+}
+
+.dark {
+  --bg: #121317;
+  --surface: #1a1c22;
+  --surface-2: #22252c;
+  --fg: #ece9e3;
+  --muted: #9a9790;
+  --border: #2c2f37;
+  --accent: #2dd4bf;
+  --accent-fg: #0b2b28;
+  --accent-soft: #113b37;
+  --lang-en: #60a5fa;
+  --lang-ja: #fb7185;
+  --lang-es: #e0a05a;
+}
+
+@layer base {
+  body {
+    @apply bg-bg text-fg antialiased;
+    font-feature-settings: "cv05", "ss01";
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-bg;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-border bg-surface shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
+           transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-accent {
+    @apply btn bg-accent text-accent-fg hover:brightness-110 active:brightness-95;
+  }
+  .btn-ghost {
+    @apply btn border border-border bg-surface text-fg hover:bg-surface-2;
+  }
+  .label {
+    @apply text-xs font-semibold uppercase tracking-wider text-muted;
+  }
+  .field {
+    @apply w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-fg
+           placeholder:text-muted focus:border-accent focus:outline-none;
+  }
+}
+
+/* Spinner */
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 9999px;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Flip card (3D) */
+.flip {
+  perspective: 1400px;
+}
+.flip-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.flip.is-flipped .flip-inner {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flip-inner,
+  .spinner {
+    transition: none;
+    animation: none;
+  }
+}

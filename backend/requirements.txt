@@ -1,0 +1,28 @@
+# --- Web server ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20        # file uploads
+pydantic==2.10.4
+pydantic-settings==2.7.1
+
+# --- Local inference (Ollama over HTTP) ---
+requests==2.32.3
+
+# --- macOS Vision OCR (native, zero-cloud) ---
+# pyobjc is macOS-only; these are the exact frameworks we touch.
+pyobjc-core==10.3.2 ; sys_platform == "darwin"
+pyobjc-framework-Cocoa==10.3.2 ; sys_platform == "darwin"
+pyobjc-framework-Quartz==10.3.2 ; sys_platform == "darwin"
+pyobjc-framework-Vision==10.3.2 ; sys_platform == "darwin"
+
+# --- Anki deck generation (Step 3) ---
+genanki==0.13.1
+
+# --- Japanese readings (local morphological analysis, zero-cloud) ---
+# Authoritative kana readings for any word/conjugation. Optional: the app
+# falls back to LLM readings if these are absent. sudachidict_core is ~77 MB.
+sudachipy==0.7.0
+sudachidict_core==20261015
+
+# --- Misc ---
+python-dotenv==1.0.1
