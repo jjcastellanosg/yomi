@@ -48,6 +48,7 @@ UPLOAD_DIR = DATA_DIR / "uploads"
 class TextRequest(BaseModel):
     text: str = Field(..., min_length=1)
     max_vocab: int = Field(default=12, ge=1, le=50)
+    lyrics: bool = False
 
 
 class ImportRequest(BaseModel):
@@ -177,7 +178,7 @@ def api_translate(req: TextRequest) -> dict:
 def api_analyze(req: TextRequest) -> Analysis:
     client = _require_ollama()
     try:
-        return client.analyze(req.text, max_vocab=req.max_vocab)
+        return client.analyze(req.text, max_vocab=req.max_vocab, lyrics=req.lyrics)
     except OllamaError as exc:
         raise HTTPException(502, str(exc)) from exc
 

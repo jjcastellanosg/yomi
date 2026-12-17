@@ -10,6 +10,7 @@ export default function AnalyzePanel() {
   const [text, setText] = usePersistentState("lw.analyze.text", "");
   const [analysis, setAnalysis] = usePersistentState("lw.analyze.analysis", null);
   const [maxVocab, setMaxVocab] = usePersistentState("lw.maxVocab", 12);
+  const [lyrics, setLyrics] = usePersistentState("lw.lyrics", false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -18,7 +19,7 @@ export default function AnalyzePanel() {
     setBusy(true);
     setError(null);
     try {
-      setAnalysis(await analyzeVocab(text, maxVocab));
+      setAnalysis(await analyzeVocab(text, maxVocab, lyrics));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -51,6 +52,15 @@ export default function AnalyzePanel() {
             Clear
           </button>
         )}
+        <label className="flex cursor-pointer items-center gap-1.5 text-sm text-muted">
+          <input
+            type="checkbox"
+            checked={lyrics}
+            onChange={(e) => setLyrics(e.target.checked)}
+            className="h-4 w-4 accent-accent"
+          />
+          Song lyrics
+        </label>
         <div className="ml-auto">
           <VocabSlider value={maxVocab} onChange={setMaxVocab} />
         </div>

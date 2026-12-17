@@ -32,16 +32,35 @@ export default function AnalysisResult({ analysis }) {
     setSelected(on ? new Set(vocab.map((_, i) => i)) : new Set());
   }
 
+  const isLyrics = Boolean(analysis.interpretation);
+
   return (
     <div className="animate-fade-up space-y-4">
-      <LangChip lang={lang} />
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="English">{analysis.translation_en}</Field>
-        <Field label="Español">{analysis.translation_es}</Field>
+      <div className="flex items-center gap-2">
+        <LangChip lang={lang} />
+        {isLyrics && (
+          <span className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted">
+            🎵 Lyrics
+          </span>
+        )}
       </div>
 
-      {analysis.summary && <Field label="Summary">{analysis.summary}</Field>}
+      {isLyrics && analysis.interpretation && (
+        <Field label="Interpretation">{analysis.interpretation}</Field>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="English" lyrics={isLyrics}>
+          {analysis.translation_en}
+        </Field>
+        <Field label="Español" lyrics={isLyrics}>
+          {analysis.translation_es}
+        </Field>
+      </div>
+
+      {!isLyrics && analysis.summary && (
+        <Field label="Summary">{analysis.summary}</Field>
+      )}
       {analysis.grammar_note && (
         <Field label="Grammar">{analysis.grammar_note}</Field>
       )}
@@ -117,11 +136,17 @@ function LangChip({ lang }) {
   );
 }
 
-function Field({ label, children }) {
+function Field({ label, children, lyrics = false }) {
   return (
     <div className="card p-3">
       <div className="label mb-1">{label}</div>
-      <div className="whitespace-pre-wrap text-fg">{children}</div>
+      <div
+        className={`whitespace-pre-wrap text-fg${
+          lyrics ? " leading-7 tracking-[0.01em]" : ""
+        }`}
+      >
+        {children}
+      </div>
     </div>
   );
 }

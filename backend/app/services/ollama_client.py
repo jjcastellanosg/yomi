@@ -147,25 +147,22 @@ class OllamaClient:
         text: str,
         source_language: Language | None = None,
         max_vocab: int = 12,
+        lyrics: bool = False,
     ) -> Analysis:
         """Full breakdown: translation (EN+ES), summary, grammar note, vocabulary.
 
-        `max_vocab` caps how many vocabulary items the model returns.
+        `max_vocab` caps how many vocabulary items the model returns. When `lyrics`
+        is True, the text is treated as song lyrics: translations preserve the line
+        structure and an `interpretation` (themes, imagery, tone) replaces the plain
+        summary. Vocabulary extraction is unchanged.
         """
         max_vocab = max(1, min(int(max_vocab), 50))
         # The analysis prompt detects the language itself, so avoid a second,
         # separate detect_language() round trip (it roughly doubled latency).
         lang = source_language or Language.UNKNOWN
-        system = (
-            "You are an expert trilingual (English, Japanese, Spanish) language tutor. "
-            "Given a source text, produce a study-ready breakdown. "
-            "Respond with JSON ONLY, matching exactly this schema:\n"
-            "{\n"
-            '  "detected_language": "en|ja|es",\n'
-            '  "translation_en": "string",\n'
-            '  "translation_es": "string",\n'
-            '  "summary": "two short lines summarizing the text",\n'
-            '  "grammar_note": "one key grammatical point, explained simply",\n'
+
+        # Shared vocabulary schema + rules, reused by both the prose and lyrics prompts.
+        vocab_schema = (
             '  "vocabulary": [\n'
             "    {\n"
             '      "term": "string (in the source language)",\n'
@@ -179,7 +176,8 @@ class OllamaClient:
             '      "level": "JLPT N5.. or CEFR A1.. if known, else null"\n'
             "    }\n"
             "  ]\n"
-            "}\n"
+        )
+        vocab_rules = (
             f"Aim to return {max_vocab} vocabulary items. Cover useful nouns, verbs, "
             "adjectives, and set expressions — not only nouns — and prefer the less "
             "common or harder words a learner would actually study. Return fewer than "
@@ -200,7 +198,48 @@ class OllamaClient:
             "translation, reading, or parenthetical gloss like '(merchandise sales)'. "
             "Do not add extra keys."
         )
-        prompt = f"Source language hint: {lang.value}\nText:\n{text}"
+
+        if lyrics:
+            system = (
+                "You are an expert trilingual (English, Japanese, Spanish) language "
+                "tutor and a thoughtful music critic. The source text is SONG LYRICS. "
+                "Produce a study-ready breakdown. Respond with JSON ONLY, matching "
+                "exactly this schema:\n"
+                "{\n"
+                '  "detected_language": "en|ja|es",\n'
+                '  "translation_en": "the lyrics translated to English, line by line",\n'
+                '  "translation_es": "the lyrics translated to Spanish, line by line",\n'
+                '  "summary": "",\n'
+                '  "interpretation": "a few sentences on the song\'s meaning, themes, '
+                'imagery, and emotional tone",\n'
+                '  "grammar_note": "one notable grammar point or idiom in the lyrics, '
+                'explained simply",\n'
+                + vocab_schema
+                + "}\n"
+                "Translate the lyrics faithfully while keeping their poetic line "
+                "structure: output one translated line per source line, separate lines "
+                "with \\n, and put a blank line between stanzas. Keep translation_en "
+                "and translation_es aligned to that same line structure. Write "
+                "'interpretation' in English and leave 'summary' empty. "
+                + vocab_rules
+            )
+        else:
+            system = (
+                "You are an expert trilingual (English, Japanese, Spanish) language "
+                "tutor. Given a source text, produce a study-ready breakdown. "
+                "Respond with JSON ONLY, matching exactly this schema:\n"
+                "{\n"
+                '  "detected_language": "en|ja|es",\n'
+                '  "translation_en": "string",\n'
+                '  "translation_es": "string",\n'
+                '  "summary": "two short lines summarizing the text",\n'
+                '  "grammar_note": "one key grammatical point, explained simply",\n'
+                + vocab_schema
+                + "}\n"
+                + vocab_rules
+            )
+        hint = "Song lyrics" if lyrics else "Text"
+        prompt = f"Source language hint: {lang.value}\n{hint}:\n{text}"
         data = self._generate_json(prompt, system)
 
         # Deterministically drop noise the model leaks despite the prompt:
@@ -239,6 +278,7 @@ class OllamaClient:
             translation_en=str(data.get("translation_en", "")).strip(),
             translation_es=str(data.get("translation_es", "")).strip(),
             summary=str(data.get("summary", "")).strip(),
+            interpretation=str(data.get("interpretation", "")).strip(),
             grammar_note=str(data.get("grammar_note", "")).strip(),
             vocabulary=vocab,
         )

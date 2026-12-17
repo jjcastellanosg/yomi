@@ -34,6 +34,10 @@ Clone it on any Mac, run two commands, done. No API keys exist in this repo.
     mislabeled (no more 水 tagged N3).
   - **Spanish** is enforced: if the model lazily copies the English, a repair pass
     re-translates it (e.g. `ticket → boleto`).
+  - **Song lyrics** — tick the toggle (Text Analyzer or Import) and a dedicated
+    prompt interprets the song (themes, imagery, tone) and translates it line by
+    line, so the EN/ES translations render as lyric blocks. Vocabulary is still
+    extracted.
 - **Curate** — tick/untick items to drop words you already know, OCR errors, or
   jargon before saving.
 - **Collections** — pool vocabulary from many documents into named "folders"
@@ -98,7 +102,7 @@ Open **http://localhost:5173** and work across four tabs:
 | Tab | What it does |
 |-----|--------------|
 | **Import** | Drag an image/PDF (native Vision OCR) or paste a YouTube URL (captions) → analyze → curate → save to a collection. |
-| **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. |
+| **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. Tick **Song lyrics** for a song interpretation and line-preserving lyric translations. |
 | **Collections** | Browse your folders, review/remove pooled words, build **smart collections** (self-updating pools of words by JLPT level across your collections), and export/import bundles to move them between machines. |
 | **Study** | Pick a deck, grade cards Again/Hard/Good/Easy (FSRS-6 scheduling), see analytics. |
 

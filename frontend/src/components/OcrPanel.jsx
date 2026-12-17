@@ -15,6 +15,7 @@ export default function OcrPanel() {
   const [error, setError] = useState(null);
   const [ytUrl, setYtUrl] = useState("");
   const [source, setSource] = usePersistentState("lw.ocr.source", null);
+  const [lyrics, setLyrics] = usePersistentState("lw.lyrics", false);
   const inputRef = useRef(null);
 
   async function handleFile(file) {
@@ -64,7 +65,7 @@ export default function OcrPanel() {
     setBusy("Analyzing…");
     setError(null);
     try {
-      setAnalysis(await analyzeVocab(text, maxVocab));
+      setAnalysis(await analyzeVocab(text, maxVocab, lyrics));
     } catch (e) {
       setError(e.message);
     } finally {
@@ -208,6 +209,15 @@ export default function OcrPanel() {
             <button onClick={analyze} disabled={!!busy} className="btn-accent">
               Analyze &amp; extract vocabulary
             </button>
+            <label className="flex cursor-pointer items-center gap-1.5 text-sm text-muted">
+              <input
+                type="checkbox"
+                checked={lyrics}
+                onChange={(e) => setLyrics(e.target.checked)}
+                className="h-4 w-4 accent-accent"
+              />
+              Song lyrics
+            </label>
             <VocabSlider value={maxVocab} onChange={setMaxVocab} />
           </div>
         </div>

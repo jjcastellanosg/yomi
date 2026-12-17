@@ -38,6 +38,9 @@ class Analysis(BaseModel):
     translation_en: str = ""
     translation_es: str = ""
     summary: str = Field("", description="Two-line summary.")
+    interpretation: str = Field(
+        "", description="Song interpretation — themes, imagery, tone (lyrics mode only)."
+    )
     grammar_note: str = Field("", description="One key grammatical explanation.")
     vocabulary: list[VocabItem] = Field(default_factory=list)
 

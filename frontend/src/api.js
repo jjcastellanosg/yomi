@@ -37,9 +37,10 @@ export async function youtubeTranscript(url, language) {
   );
 }
 
-export async function analyzeVocab(text, maxVocab) {
+export async function analyzeVocab(text, maxVocab, lyrics = false) {
   const body = { text };
   if (maxVocab) body.max_vocab = maxVocab;
+  if (lyrics) body.lyrics = true;
   return asJson(
     await fetch("/api/analyze-vocab", {
       method: "POST",
