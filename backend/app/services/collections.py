@@ -51,6 +51,17 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+# A slug is safe only if it is a single path segment of word chars (incl.
+# kana/kanji) and hyphens — no "/", no ".", no "..". This blocks path traversal
+# from an imported backup that carries a hostile slug.
+_SAFE_SLUG = re.compile(r"\A[\w-]+\Z", re.UNICODE)
+
+
+def is_safe_slug(slug: object) -> bool:
+    """True if `slug` is a safe single filename segment (no path traversal)."""
+    return isinstance(slug, str) and bool(_SAFE_SLUG.match(slug))
+
+
 def _slugify(name: str) -> str:
     """Filesystem-safe, readable slug. Keeps letters (incl. kana/kanji) + digits."""
     slug = re.sub(r"[^\w-]+", "-", name.strip().lower(), flags=re.UNICODE)
@@ -59,6 +70,8 @@ def _slugify(name: str) -> str:
 
 
 def _path(slug: str) -> Path:
+    if not is_safe_slug(slug):
+        raise ValueError(f"Unsafe collection id: {slug!r}")
     return COLLECTIONS_DIR / f"{slug}.json"
 
 
@@ -73,7 +86,7 @@ def _clean_item(item: dict) -> dict:
 def _read(slug: str) -> dict | None:
     try:
         return json.loads(_path(slug).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, ValueError):
         return None
 
 

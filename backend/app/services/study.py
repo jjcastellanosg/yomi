@@ -96,6 +96,8 @@ def _key(term: str | None, reading: str | None) -> str:
 
 
 def _path(slug: str) -> Path:
+    if not collections.is_safe_slug(slug):
+        raise ValueError(f"Unsafe study id: {slug!r}")
     return STUDY_DIR / f"{slug}.json"
 
 
@@ -138,7 +140,7 @@ def _migrate_entry(old: dict) -> dict | None:
 def _read(slug: str) -> dict:
     try:
         data = json.loads(_path(slug).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, ValueError):
         return {"slug": slug, "cards": {}, "daily": {}}
     data.setdefault("cards", {})
     data.setdefault("daily", {})

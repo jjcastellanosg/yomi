@@ -87,6 +87,17 @@ def import_bundle(bundle: dict, restore_study: bool = False) -> dict:
     incoming_cols = bundle.get("collections") or []
     study_in = bundle.get("study") or {}
 
+    # Validate every identifier before touching disk. A genuine Yomi export only
+    # ever carries slugs produced by _slugify; a slug with path separators or ".."
+    # could otherwise escape the data directory, so reject the whole bundle.
+    for col in incoming_cols:
+        if isinstance(col, dict) and col.get("slug") is not None:
+            if not collections.is_safe_slug(col.get("slug")):
+                raise ValueError(f"Backup contains an invalid collection id: {col.get('slug')!r}")
+    for slug in study_in:
+        if not collections.is_safe_slug(slug):
+            raise ValueError(f"Backup contains an invalid study id: {slug!r}")
+
     added = merged = items_added = 0
     for col in incoming_cols:
         slug = col.get("slug")
