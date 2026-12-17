@@ -18,7 +18,8 @@ export default function AddToCollection({ vocabulary, language }) {
 
   async function refresh() {
     try {
-      const list = await listCollections();
+      // Smart collections are read-only pools — not valid add targets.
+      const list = (await listCollections()).filter((c) => c.kind !== "smart");
       setCols(list);
       // Default selection to the first collection if none chosen yet.
       setSlug((s) => s || (list[0]?.slug ?? ""));

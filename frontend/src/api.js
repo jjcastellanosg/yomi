@@ -119,6 +119,41 @@ export async function getCollection(slug) {
   return asJson(await fetch(`/api/collections/${encodeURIComponent(slug)}`));
 }
 
+// --- Smart (level-pooled, self-updating) collections -----------------------
+export async function createSmartCollection(name, levels, exclude = []) {
+  const out = await asJson(
+    await fetch("/api/collections/smart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, levels, exclude }),
+    })
+  );
+  collectionsChanged();
+  return out;
+}
+
+export async function updateSmartCollection(slug, levels, exclude = []) {
+  const out = await asJson(
+    await fetch(`/api/collections/${encodeURIComponent(slug)}/smart`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ levels, exclude }),
+    })
+  );
+  collectionsChanged();
+  return out;
+}
+
+export async function poolPreview(levels, exclude = []) {
+  return asJson(
+    await fetch("/api/collections/smart/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ levels, exclude }),
+    })
+  );
+}
+
 export async function addToCollection(slug, vocabulary, language) {
   const out = await asJson(
     await fetch(`/api/collections/${encodeURIComponent(slug)}/items`, {

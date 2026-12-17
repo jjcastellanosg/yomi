@@ -1,17 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   createCollection,
+  createSmartCollection,
   deleteCollection,
   downloadBlob,
   exportCollection,
   getCollection,
   listCollections,
+  poolPreview,
   removeFromCollection,
+  updateSmartCollection,
 } from "../api.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 
+const LEVELS = ["N5", "N4", "N3", "N2", "N1"];
+// The bundled JLPT seed decks — never offered as smart-pool sources.
+const isSeedSlug = (slug) => /^jlpt-n[1-5]$/.test(slug);
+
 // Folder browser: lists saved collections, opens one to review/curate its
-// pooled vocabulary, and exports the whole collection to Anki or CSV.
+// pooled vocabulary, builds self-updating "smart" collections that pool words by
+// JLPT level across collections, and exports to Anki or CSV.
 export default function Collections() {
   const [cols, setCols] = useState([]);
   const [openSlug, setOpenSlug] = usePersistentState("lw.openCollection", "");
@@ -19,6 +27,14 @@ export default function Collections() {
   const [newName, setNewName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [levelFilter, setLevelFilter] = useState("ALL");
+
+  // Smart-collection builder state (null when closed; "create" or a slug to edit).
+  const [builder, setBuilder] = useState(null);
+  const [smartName, setSmartName] = useState("");
+  const [smartLevels, setSmartLevels] = useState([]);
+  const [included, setIncluded] = useState(() => new Set());
+  const [preview, setPreview] = useState(null);
 
   const refreshList = useCallback(async () => {
     try {
@@ -54,6 +70,72 @@ export default function Collections() {
     return () => window.removeEventListener("yomi:collections", on);
   }, [openSlug, refreshDetail]);
 
+  useEffect(() => {
+    setLevelFilter("ALL");
+  }, [openSlug]);
+
+  // Collections a smart pool may draw from (not seeds, not other smart pools).
+  const sourceCols = useMemo(
+    () => cols.filter((c) => c.kind !== "smart" && !isSeedSlug(c.slug)),
+    [cols]
+  );
+  const excludeList = useMemo(
+    () => sourceCols.filter((c) => !included.has(c.slug)).map((c) => c.slug),
+    [sourceCols, included]
+  );
+
+  // Live preview of how many words the current rule would pool.
+  const levelsKey = smartLevels.join(",");
+  const excludeKey = excludeList.join(",");
+  useEffect(() => {
+    if (!builder || smartLevels.length === 0) {
+      setPreview(null);
+      return;
+    }
+    let alive = true;
+    poolPreview(smartLevels, excludeList)
+      .then((p) => alive && setPreview(p))
+      .catch(() => alive && setPreview(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [builder, levelsKey, excludeKey]);
+
+  function openCreateBuilder() {
+    setBuilder("create");
+    setSmartName("");
+    setSmartLevels([]);
+    setIncluded(new Set(sourceCols.map((c) => c.slug))); // all included by default
+  }
+
+  function openEditBuilder(d) {
+    setBuilder(d.slug);
+    setSmartName(d.name);
+    setSmartLevels(d.rule?.levels || []);
+    const ex = new Set(d.rule?.exclude || []);
+    setIncluded(new Set(sourceCols.filter((c) => !ex.has(c.slug)).map((c) => c.slug)));
+  }
+
+  function closeBuilder() {
+    setBuilder(null);
+    setPreview(null);
+  }
+
+  function toggleLevel(lv) {
+    setSmartLevels((cur) =>
+      cur.includes(lv) ? cur.filter((x) => x !== lv) : [...cur, lv]
+    );
+  }
+
+  function toggleSource(slug) {
+    setIncluded((cur) => {
+      const next = new Set(cur);
+      next.has(slug) ? next.delete(slug) : next.add(slug);
+      return next;
+    });
+  }
+
   async function handleCreate() {
     const name = newName.trim();
     if (!name) return;
@@ -61,6 +143,22 @@ export default function Collections() {
       const created = await createCollection(name);
       setNewName("");
       setOpenSlug(created.slug);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  async function handleSaveSmart() {
+    const name = smartName.trim();
+    if (!name || smartLevels.length === 0) return;
+    setError(null);
+    try {
+      const saved =
+        builder === "create"
+          ? await createSmartCollection(name, smartLevels, excludeList)
+          : await updateSmartCollection(builder, smartLevels, excludeList);
+      closeBuilder();
+      setOpenSlug(saved.slug);
     } catch (e) {
       setError(e.message);
     }
@@ -92,18 +190,24 @@ export default function Collections() {
     }
   }
 
+  const isSmart = detail?.kind === "smart";
   const items = detail?.items || [];
+  const filteredItems =
+    levelFilter === "ALL"
+      ? items
+      : items.filter((v) => (v.level || "") === levelFilter);
+  const levelsInView = LEVELS.filter((lv) => items.some((v) => v.level === lv));
 
   return (
     <div className="space-y-4">
-      {/* New collection */}
-      <div className="flex items-center gap-2">
+      {/* New collection + smart builder toggle */}
+      <div className="flex flex-wrap items-center gap-2">
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleCreate()}
           placeholder="New collection name…"
-          className="field h-9 flex-1 py-1"
+          className="field h-9 min-w-0 flex-1 py-1"
         />
         <button
           onClick={handleCreate}
@@ -112,7 +216,123 @@ export default function Collections() {
         >
           Create
         </button>
+        <button
+          onClick={() => (builder ? closeBuilder() : openCreateBuilder())}
+          className="btn-ghost"
+          title="Pool words by JLPT level across collections"
+        >
+          {builder ? "Close" : "✨ Smart collection"}
+        </button>
       </div>
+
+      {/* Smart-collection builder */}
+      {builder && (
+        <div className="card space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-sm font-semibold text-fg">
+              {builder === "create" ? "New smart collection" : `Edit rule · ${smartName}`}
+            </h3>
+            <span className="text-xs text-muted">
+              Self-updating · pools words by level
+            </span>
+          </div>
+
+          {builder === "create" && (
+            <input
+              value={smartName}
+              onChange={(e) => setSmartName(e.target.value)}
+              placeholder="Name (e.g. “N2 pool”)…"
+              className="field h-9 w-full py-1"
+            />
+          )}
+
+          <div>
+            <p className="label mb-1.5">JLPT levels</p>
+            <div className="flex flex-wrap gap-1.5">
+              {LEVELS.map((lv) => {
+                const on = smartLevels.includes(lv);
+                return (
+                  <button
+                    key={lv}
+                    onClick={() => toggleLevel(lv)}
+                    aria-pressed={on}
+                    className={`num rounded-lg border px-3 py-1 text-sm transition ${
+                      on
+                        ? "border-accent bg-accent-soft text-fg"
+                        : "border-border bg-surface text-muted hover:border-border-strong hover:text-fg"
+                    }`}
+                  >
+                    {lv}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <p className="label mb-1.5">
+              Source collections{" "}
+              <span className="font-normal normal-case text-muted">
+                (all included by default; seed JLPT decks excluded)
+              </span>
+            </p>
+            {sourceCols.length === 0 ? (
+              <p className="text-sm text-muted">
+                No eligible collections yet — analyze some text and save words first.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {sourceCols.map((c) => {
+                  const on = included.has(c.slug);
+                  return (
+                    <button
+                      key={c.slug}
+                      onClick={() => toggleSource(c.slug)}
+                      aria-pressed={on}
+                      className={`rounded-lg border px-2.5 py-1 text-sm transition ${
+                        on
+                          ? "border-accent bg-accent-soft text-fg"
+                          : "border-border bg-surface text-muted line-through hover:text-fg"
+                      }`}
+                    >
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+            <p className="text-sm text-muted">
+              {smartLevels.length === 0 ? (
+                "Pick at least one level."
+              ) : preview ? (
+                <>
+                  ≈ <span className="num text-fg">{preview.count}</span> word
+                  {preview.count === 1 ? "" : "s"} from{" "}
+                  <span className="num text-fg">
+                    {preview.by_source.filter((s) => s.count > 0).length}
+                  </span>{" "}
+                  collection
+                  {preview.by_source.filter((s) => s.count > 0).length === 1
+                    ? ""
+                    : "s"}
+                </>
+              ) : (
+                "…"
+              )}
+            </p>
+            <button
+              onClick={handleSaveSmart}
+              disabled={!smartName.trim() || smartLevels.length === 0}
+              className="btn-accent"
+            >
+              {builder === "create" ? "Create smart collection" : "Save rule"}
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && <p className="text-sm text-lang-ja">{error}</p>}
 
@@ -135,10 +355,18 @@ export default function Collections() {
                       : "border-border bg-surface text-muted hover:border-border-strong hover:bg-surface-2 hover:text-fg"
                   }`}
                 >
-                  <span className="min-w-0 truncate font-medium">{c.name}</span>
-                  <span className="num shrink-0 text-xs text-muted">
-                    {c.count}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {c.kind === "smart" && (
+                      <span
+                        className="shrink-0 text-accent"
+                        title="Smart collection (auto-updates)"
+                      >
+                        ✨
+                      </span>
+                    )}
+                    <span className="min-w-0 truncate font-medium">{c.name}</span>
                   </span>
+                  <span className="num shrink-0 text-xs text-muted">{c.count}</span>
                 </button>
               </li>
             ))}
@@ -155,6 +383,7 @@ export default function Collections() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <h3 className="font-display text-base font-semibold text-fg">
+                      {isSmart && <span className="text-accent">✨ </span>}
                       {detail.name}
                     </h3>
                     <span className="text-sm text-muted">
@@ -163,6 +392,15 @@ export default function Collections() {
                     </span>
                   </div>
                   <div className="flex gap-2">
+                    {isSmart && (
+                      <button
+                        onClick={() => openEditBuilder(detail)}
+                        className="btn-ghost"
+                        title="Edit the pooling rule"
+                      >
+                        Edit rule
+                      </button>
+                    )}
                     <button
                       onClick={() => handleExport("apkg")}
                       disabled={busy || !items.length}
@@ -188,9 +426,47 @@ export default function Collections() {
                   </div>
                 </div>
 
+                {isSmart && (
+                  <p className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs text-muted">
+                    Auto-updating pool ·{" "}
+                    <span className="num text-fg">
+                      {(detail.rule?.levels || []).join(" · ") || "no levels"}
+                    </span>{" "}
+                    · from all collections except the JLPT seed decks
+                    {(detail.rule?.exclude || []).length
+                      ? ` and ${detail.rule.exclude.length} excluded`
+                      : ""}
+                    . New collections' matching words are added automatically.
+                  </p>
+                )}
+
+                {/* Level filter */}
+                {levelsInView.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {["ALL", ...levelsInView].map((lv) => {
+                      const on = levelFilter === lv;
+                      return (
+                        <button
+                          key={lv}
+                          onClick={() => setLevelFilter(lv)}
+                          className={`rounded-lg border px-2.5 py-0.5 text-xs transition ${
+                            on
+                              ? "border-accent bg-accent-soft text-fg"
+                              : "border-border bg-surface text-muted hover:text-fg"
+                          }`}
+                        >
+                          {lv === "ALL" ? "All" : <span className="num">{lv}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {items.length === 0 ? (
                   <p className="rounded-xl border border-border bg-surface-2 px-3 py-6 text-center text-sm text-muted">
-                    This collection is empty.
+                    {isSmart
+                      ? "No words match this rule yet. Save words at these levels, or adjust the rule."
+                      : "This collection is empty."}
                   </p>
                 ) : (
                   <div className="overflow-x-auto rounded-xl border border-border">
@@ -201,11 +477,11 @@ export default function Collections() {
                           <th className="px-3 py-2 font-semibold">Reading</th>
                           <th className="px-3 py-2 font-semibold">EN</th>
                           <th className="px-3 py-2 font-semibold">Level</th>
-                          <th className="w-10 px-3 py-2" />
+                          {!isSmart && <th className="w-10 px-3 py-2" />}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {items.map((v, i) => (
+                        {filteredItems.map((v, i) => (
                           <tr
                             key={`${v.term}-${i}`}
                             className="group bg-surface transition-colors hover:bg-surface-2"
@@ -216,28 +492,28 @@ export default function Collections() {
                             <td className="px-3 py-2 text-accent">
                               {v.reading || "—"}
                             </td>
-                            <td className="px-3 py-2 text-muted">
-                              {v.meaning_en}
-                            </td>
+                            <td className="px-3 py-2 text-muted">{v.meaning_en}</td>
                             <td className="px-3 py-2 text-xs text-muted">
                               {v.level || "—"}
                             </td>
-                            <td className="px-3 py-2 text-right">
-                              <button
-                                onClick={() =>
-                                  removeFromCollection(
-                                    detail.slug,
-                                    v.term,
-                                    v.reading
-                                  )
-                                }
-                                className="rounded-md px-1.5 text-muted opacity-0 transition hover:text-lang-ja focus-visible:opacity-100 group-hover:opacity-100"
-                                title={`Remove ${v.term}`}
-                                aria-label={`Remove ${v.term}`}
-                              >
-                                ✕
-                              </button>
-                            </td>
+                            {!isSmart && (
+                              <td className="px-3 py-2 text-right">
+                                <button
+                                  onClick={() =>
+                                    removeFromCollection(
+                                      detail.slug,
+                                      v.term,
+                                      v.reading
+                                    )
+                                  }
+                                  className="rounded-md px-1.5 text-muted opacity-0 transition hover:text-lang-ja focus-visible:opacity-100 group-hover:opacity-100"
+                                  title={`Remove ${v.term}`}
+                                  aria-label={`Remove ${v.term}`}
+                                >
+                                  ✕
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>

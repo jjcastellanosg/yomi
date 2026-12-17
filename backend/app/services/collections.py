@@ -30,6 +30,10 @@ from app.config import PROJECT_ROOT
 COLLECTIONS_DIR = PROJECT_ROOT / "data" / "collections"
 _JLPT_VOCAB_PATH = Path(__file__).resolve().parent.parent / "data" / "jlpt_vocab.json"
 _JLPT_LEVELS = ("N5", "N4", "N3", "N2", "N1")
+# The bundled JLPT decks created by seed_jlpt_defaults(). Smart collections skip
+# these so pooling "all N2 words" draws from the user's own collections rather
+# than re-importing a whole seed level.
+_SEED_SLUGS = frozenset(f"jlpt-{level.lower()}" for level in _JLPT_LEVELS)
 
 # Fields we persist per item (mirrors VocabItem).
 _ITEM_FIELDS = (
@@ -86,26 +90,161 @@ def _write(data: dict) -> None:
 
 
 def _summary(data: dict) -> dict:
-    return {
+    out = {
         "slug": data["slug"],
         "name": data["name"],
         "count": len(data.get("items", [])),
         "language": data.get("language", "unknown"),
         "created_at": data.get("created_at", ""),
         "updated_at": data.get("updated_at", ""),
+        "kind": data.get("kind", "static"),
     }
+    if data.get("kind") == "smart":
+        out["levels"] = list(data.get("rule", {}).get("levels", []))
+    return out
 
 
-# --- Public API -------------------------------------------------------------
-def list_collections() -> list[dict]:
-    """Return summaries of all collections, most recently updated first."""
+def _is_seed(data: dict) -> bool:
+    """Is this one of the bundled JLPT N5–N1 decks?"""
+    return data.get("source") == "jlpt" or data.get("slug") in _SEED_SLUGS
+
+
+# --- Smart (level-pooled) collections ---------------------------------------
+def _all_data() -> list[dict]:
+    """Read every collection file on disk (raw, no materialization)."""
     if not COLLECTIONS_DIR.exists():
         return []
     out: list[dict] = []
     for path in COLLECTIONS_DIR.glob("*.json"):
         data = _read(path.stem)
         if data:
-            out.append(_summary(data))
+            out.append(data)
+    return out
+
+
+def _eligible_sources(exclude: set[str], self_slug: str | None) -> list[dict]:
+    """Collections a smart pool may draw from: not smart, not seed, not excluded."""
+    sources = []
+    for data in _all_data():
+        slug = data.get("slug")
+        if data.get("kind") == "smart" or _is_seed(data):
+            continue
+        if slug == self_slug or slug in exclude:
+            continue
+        sources.append(data)
+    return sources
+
+
+def _materialize(data: dict) -> dict:
+    """Recompute a smart collection's items from its rule. Mutates and returns data."""
+    rule = data.get("rule", {})
+    levels = {str(x) for x in rule.get("levels", [])}
+    exclude = {str(x) for x in rule.get("exclude", [])}
+    pooled: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for src in _eligible_sources(exclude, data.get("slug")):
+        for raw in src.get("items", []):
+            if raw.get("level") not in levels:
+                continue
+            item = _clean_item(raw)
+            if not item.get("term"):
+                continue
+            key = _dedup_key(item)
+            if key in seen:
+                continue
+            seen.add(key)
+            pooled.append(item)
+    data["items"] = pooled
+    return data
+
+
+def create_smart(name: str, levels: list[str], exclude: list[str] | None = None) -> dict:
+    """Create a self-updating collection that pools words by JLPT level.
+
+    Draws from all collections except the JLPT seed decks and other smart
+    collections. Items are a cache recomputed on every read.
+    """
+    name = (name or "").strip() or "Smart collection"
+    base = _slugify(name)
+    slug = base
+    n = 2
+    while _path(slug).exists():
+        slug = f"{base}-{n}"
+        n += 1
+    now = _now()
+    data = {
+        "name": name,
+        "slug": slug,
+        "kind": "smart",
+        "rule": {
+            "levels": [lv for lv in levels if lv in _JLPT_LEVELS],
+            "exclude": list(exclude or []),
+        },
+        "created_at": now,
+        "updated_at": now,
+        "language": "ja",
+        "items": [],
+    }
+    _materialize(data)
+    _write(data)
+    return _summary(data)
+
+
+def update_smart(
+    slug: str, levels: list[str], exclude: list[str] | None = None
+) -> dict | None:
+    """Update a smart collection's rule and re-materialize. None if missing/not smart."""
+    data = _read(slug)
+    if data is None or data.get("kind") != "smart":
+        return None
+    data["rule"] = {
+        "levels": [lv for lv in levels if lv in _JLPT_LEVELS],
+        "exclude": list(exclude or []),
+    }
+    _materialize(data)
+    data["updated_at"] = _now()
+    _write(data)
+    return _summary(data)
+
+
+def pool_preview(levels: list[str], exclude: list[str] | None = None) -> dict:
+    """Preview how many words a smart rule would pool, broken down by source."""
+    want = {str(x) for x in levels}
+    ex = {str(x) for x in (exclude or [])}
+    seen: set[tuple[str, str]] = set()
+    by_source: list[dict] = []
+    for src in _eligible_sources(ex, None):
+        matched = 0
+        for raw in src.get("items", []):
+            if raw.get("level") not in want:
+                continue
+            item = _clean_item(raw)
+            if not item.get("term"):
+                continue
+            key = _dedup_key(item)
+            if key in seen:
+                continue
+            seen.add(key)
+            matched += 1
+        by_source.append(
+            {"slug": src.get("slug"), "name": src.get("name"), "count": matched}
+        )
+    by_source.sort(key=lambda s: s["count"], reverse=True)
+    return {"count": len(seen), "by_source": by_source}
+
+
+# --- Public API -------------------------------------------------------------
+def list_collections() -> list[dict]:
+    """Return summaries of all collections, most recently updated first.
+
+    Smart collections are materialized in memory (no write) so their counts are
+    current without a full read of each.
+    """
+    out: list[dict] = []
+    for data in _all_data():
+        if data.get("kind") == "smart":
+            _materialize(data)
+        out.append(_summary(data))
     out.sort(key=lambda s: s["updated_at"], reverse=True)
     return out
 
@@ -133,8 +272,21 @@ def create(name: str) -> dict:
 
 
 def get(slug: str) -> dict | None:
-    """Return the full collection (with items), or None if missing."""
-    return _read(slug)
+    """Return the full collection (with items), or None if missing.
+
+    A smart collection is re-materialized from its rule and persisted, so every
+    consumer (detail view, study, export) sees current membership.
+    """
+    data = _read(slug)
+    if data is None:
+        return None
+    if data.get("kind") == "smart":
+        before = [_dedup_key(it) for it in data.get("items", [])]
+        _materialize(data)
+        if [_dedup_key(it) for it in data["items"]] != before:
+            data["updated_at"] = _now()
+            _write(data)
+    return data
 
 
 def add_items(slug: str, items: list[dict], language: str | None = None) -> dict | None:
@@ -145,6 +297,8 @@ def add_items(slug: str, items: list[dict], language: str | None = None) -> dict
     data = _read(slug)
     if data is None:
         return None
+    if data.get("kind") == "smart":  # read-only pool; membership comes from the rule
+        return {"added": 0, "skipped": len(items), "total": len(data["items"]), "smart": True}
     existing = {_dedup_key(it) for it in data["items"]}
     added = 0
     skipped = 0
@@ -172,6 +326,8 @@ def remove_item(slug: str, term: str, reading: str | None = None) -> dict | None
     data = _read(slug)
     if data is None:
         return None
+    if data.get("kind") == "smart":  # read-only pool; nothing to remove by hand
+        return _summary(data)
     target = (str(term).strip(), str(reading or "").strip())
     before = len(data["items"])
     data["items"] = [it for it in data["items"] if _dedup_key(it) != target]

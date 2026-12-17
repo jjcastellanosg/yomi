@@ -39,6 +39,11 @@ Clone it on any Mac, run two commands, done. No API keys exist in this repo.
 - **Collections** — pool vocabulary from many documents into named "folders"
   (plain JSON files), deduplicated on (term, reading). Export a whole folder to
   Anki (`.apkg`) or CSV. Stable card GUIDs mean a growing deck re-imports cleanly.
+- **Smart collections** — self-updating pools filtered by JLPT level: pick levels
+  (e.g. N2 + N1) and Yomi pools every matching word from your collections,
+  excluding the bundled JLPT seed decks. Membership is recomputed on open, so
+  words from collections you add later appear automatically; study and export
+  work on them like any folder.
 - **Study** — a swipeable flashcard tab powered by **FSRS-6** (the Free Spaced
   Repetition Scheduler Anki uses). Grade each card **Again / Hard / Good / Easy**
   (swipe left = Again, right = Good, or press 1–4); FSRS models each card's memory
@@ -90,7 +95,7 @@ Open **http://localhost:5173** and work across four tabs:
 |-----|--------------|
 | **Import** | Drag an image/PDF (native Vision OCR) or paste a YouTube URL (captions) → analyze → curate → save or export. |
 | **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. |
-| **Collections** | Browse your folders, review/remove pooled words, export to Anki or CSV. |
+| **Collections** | Browse your folders, review/remove pooled words, build **smart collections** (self-updating pools of words by JLPT level across your collections), export to Anki or CSV. |
 | **Study** | Pick a deck, grade cards Again/Hard/Good/Easy (FSRS-6 scheduling), see analytics. |
 
 On any analysis you can adjust how many vocabulary items to extract, flip between

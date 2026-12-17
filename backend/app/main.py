@@ -72,6 +72,25 @@ class RemoveItemRequest(BaseModel):
     reading: str | None = None
 
 
+_JLPT_LEVELS = frozenset(("N5", "N4", "N3", "N2", "N1"))
+
+
+class SmartCollectionRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    levels: list[str] = Field(..., min_length=1)
+    exclude: list[str] = Field(default_factory=list)
+
+
+class UpdateSmartRequest(BaseModel):
+    levels: list[str] = Field(..., min_length=1)
+    exclude: list[str] = Field(default_factory=list)
+
+
+class PoolPreviewRequest(BaseModel):
+    levels: list[str] = Field(default_factory=list)
+    exclude: list[str] = Field(default_factory=list)
+
+
 class ReviewRequest(BaseModel):
     term: str = Field(..., min_length=1)
     reading: str | None = None
@@ -225,6 +244,34 @@ def api_collections_list() -> list[dict]:
 def api_collections_create(req: CreateCollectionRequest) -> dict:
     """Create a new, empty collection."""
     return collections.create(req.name)
+
+
+def _validate_levels(levels: list[str]) -> list[str]:
+    valid = [lv for lv in levels if lv in _JLPT_LEVELS]
+    if not valid:
+        raise HTTPException(422, "Select at least one JLPT level (N5–N1).")
+    return valid
+
+
+@app.post("/api/collections/smart")
+def api_collections_create_smart(req: SmartCollectionRequest) -> dict:
+    """Create a self-updating collection that pools words by JLPT level."""
+    return collections.create_smart(req.name, _validate_levels(req.levels), req.exclude)
+
+
+@app.post("/api/collections/smart/preview")
+def api_collections_pool_preview(req: PoolPreviewRequest) -> dict:
+    """Preview how many words a smart rule would pool, by source collection."""
+    return collections.pool_preview(req.levels, req.exclude)
+
+
+@app.put("/api/collections/{slug}/smart")
+def api_collections_update_smart(slug: str, req: UpdateSmartRequest) -> dict:
+    """Update a smart collection's level/source rule and re-pool its words."""
+    result = collections.update_smart(slug, _validate_levels(req.levels), req.exclude)
+    if result is None:
+        raise HTTPException(404, f"Smart collection '{slug}' not found.")
+    return result
 
 
 @app.get("/api/collections/{slug}")
