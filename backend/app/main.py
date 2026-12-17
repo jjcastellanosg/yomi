@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 
 from app.config import PROJECT_ROOT, get_settings
 from app.models import Analysis, Language, QuickActionResult, VocabItem
-from app.services import anki, collections, ocr, study
+from app.services import anki, collections, ocr, study, youtube
 from app.services.ollama_client import OllamaClient, OllamaError
 
 settings = get_settings()
@@ -79,6 +79,11 @@ class ReviewRequest(BaseModel):
     result: str = Field(..., pattern="^(again|hard|good|easy|known)$")
 
 
+class YoutubeRequest(BaseModel):
+    url: str = Field(..., min_length=1)
+    languages: list[str] | None = None
+
+
 # --- Helpers ----------------------------------------------------------------
 def _require_ollama() -> OllamaClient:
     if not _client.is_running():
@@ -130,6 +135,15 @@ async def api_ocr(
         raise HTTPException(400, f"OCR failed: {exc}") from exc
     finally:
         tmp.unlink(missing_ok=True)
+
+
+@app.post("/api/youtube")
+def api_youtube(req: YoutubeRequest) -> dict:
+    """Fetch a YouTube video's captions as plain text (the only networked call)."""
+    result = youtube.transcript(req.url, languages=req.languages)
+    if "error" in result:
+        raise HTTPException(400, result["error"])
+    return result
 
 
 @app.post("/api/translate")

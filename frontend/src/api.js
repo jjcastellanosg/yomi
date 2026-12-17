@@ -25,6 +25,18 @@ export async function ocrFile(file, languages) {
   return asJson(await fetch("/api/ocr", { method: "POST", body: form }));
 }
 
+export async function youtubeTranscript(url, language) {
+  const body = { url };
+  if (language) body.languages = [language];
+  return asJson(
+    await fetch("/api/youtube", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  );
+}
+
 export async function analyzeVocab(text, maxVocab) {
   const body = { text };
   if (maxVocab) body.max_vocab = maxVocab;

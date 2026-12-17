@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ocrFile, analyzeVocab } from "../api.js";
+import { ocrFile, analyzeVocab, youtubeTranscript } from "../api.js";
 import { usePersistentState } from "../hooks/usePersistentState.js";
 import AnalysisResult from "./AnalysisResult.jsx";
 import VocabSlider from "./VocabSlider.jsx";
@@ -13,6 +13,8 @@ export default function OcrPanel() {
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(null);
+  const [ytUrl, setYtUrl] = useState("");
+  const [source, setSource] = usePersistentState("lw.ocr.source", null);
   const inputRef = useRef(null);
 
   async function handleFile(file) {
@@ -20,10 +22,36 @@ export default function OcrPanel() {
     setBusy("Running OCR…");
     setError(null);
     setAnalysis(null);
+    setSource(null);
     try {
       const result = await ocrFile(file);
       setText(result.text || "");
       if (!result.text) setError("No text found in that file.");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function fetchYoutube(language) {
+    const url = ytUrl.trim();
+    if (!url) return;
+    const lang = typeof language === "string" ? language : undefined;
+    setBusy("Fetching transcript…");
+    setError(null);
+    setAnalysis(null);
+    try {
+      const r = await youtubeTranscript(url, lang);
+      setText(r.text || "");
+      setSource({
+        kind: "youtube",
+        language: r.language,
+        generated: r.generated,
+        segments: r.segments,
+        available: r.available || [],
+      });
+      if (!r.text) setError("No transcript text found for that video.");
     } catch (e) {
       setError(e.message);
     } finally {
@@ -48,6 +76,8 @@ export default function OcrPanel() {
     setText("");
     setAnalysis(null);
     setError(null);
+    setSource(null);
+    setYtUrl("");
   }
 
   return (
@@ -86,6 +116,35 @@ export default function OcrPanel() {
         />
       </div>
 
+      {/* Or pull a transcript from a YouTube video. */}
+      <div>
+        <div className="mb-2 flex items-center gap-3 text-xs uppercase tracking-wider text-muted">
+          <span className="h-px flex-1 bg-border" />
+          or a YouTube video
+          <span className="h-px flex-1 bg-border" />
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            value={ytUrl}
+            onChange={(e) => setYtUrl(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !busy && fetchYoutube()}
+            placeholder="Paste a YouTube URL…"
+            className="field h-9 flex-1 py-1"
+            aria-label="YouTube URL"
+          />
+          <button
+            onClick={() => fetchYoutube()}
+            disabled={!!busy || !ytUrl.trim()}
+            className="btn-accent"
+          >
+            Get transcript
+          </button>
+        </div>
+        <p className="mt-1.5 text-[11px] text-muted">
+          Captions are fetched online from YouTube; analysis stays on your Mac.
+        </p>
+      </div>
+
       {busy && (
         <p className="flex items-center gap-2 text-sm text-accent">
           <span className="spinner" />
@@ -97,8 +156,43 @@ export default function OcrPanel() {
       {text && (
         <div className="space-y-3">
           <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="label">Extracted text</span>
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="label">
+                  {source?.kind === "youtube" ? "Transcript" : "Extracted text"}
+                </span>
+                {source?.kind === "youtube" && (
+                  <span className="flex items-center gap-2">
+                    <span className="rounded-full border border-border bg-surface-2 px-2 py-0.5 text-[10px] text-muted">
+                      YouTube
+                      {source.generated ? " · auto" : ""}
+                      {source.segments ? ` · ${source.segments} lines` : ""}
+                    </span>
+                    {source.available && source.available.length > 1 ? (
+                      <select
+                        value={source.language || ""}
+                        onChange={(e) => fetchYoutube(e.target.value)}
+                        disabled={!!busy}
+                        className="rounded-md border border-border bg-surface px-1.5 py-0.5 text-[11px] text-fg focus:border-accent focus:outline-none"
+                        aria-label="Caption language"
+                        title="Caption language"
+                      >
+                        {source.available.map((a) => (
+                          <option key={a.code} value={a.code}>
+                            {a.name || a.code}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      source.language && (
+                        <span className="text-[11px] text-muted">
+                          {source.language}
+                        </span>
+                      )
+                    )}
+                  </span>
+                )}
+              </div>
               <button onClick={clear} className="text-xs text-muted hover:text-fg">
                 Clear
               </button>

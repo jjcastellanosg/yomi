@@ -8,7 +8,7 @@ import Collections from "./components/Collections.jsx";
 import Study from "./components/Study.jsx";
 
 const TABS = [
-  { id: "ocr", label: "Upload & OCR" },
+  { id: "ocr", label: "Import" },
   { id: "analyze", label: "Text Analyzer" },
   { id: "collections", label: "Collections" },
   { id: "study", label: "Study" },

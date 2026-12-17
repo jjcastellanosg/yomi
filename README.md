@@ -2,7 +2,8 @@
 
 A **100% local, zero-subscription** macOS productivity + language-learning workbench
 for **English, Japanese, and Spanish**. Read anything, break it down, build a
-vocabulary deck, and study it with spaced repetition — all offline on your Mac.
+vocabulary deck, and study it with spaced repetition — all processed on your Mac.
+(The only feature that touches the network is optional YouTube caption import.)
 
 - **Inference** → local [Ollama](https://ollama.com) (`qwen2.5:7b` / `gemma2:9b`)
 - **OCR** → native macOS **Vision framework** (`VNRecognizeTextRequest`) — no cloud, no keys
@@ -18,10 +19,12 @@ Clone it on any Mac, run two commands, done. No API keys exist in this repo.
 
 ## What it does
 
-**Read → Analyze → Collect → Study → Export**, entirely offline:
+**Read → Analyze → Collect → Study → Export**, processed on your Mac:
 
-- **Upload & OCR** — drag a screenshot, photo, or PDF; native Vision extracts the
-  text (Japanese, English, Spanish).
+- **Import** — drag a screenshot, photo, or PDF (native Vision extracts the text —
+  Japanese, English, Spanish), or paste a **YouTube URL** to pull the video's
+  captions as text. Captions are the one feature that reaches the network; the
+  transcript is then analyzed locally like anything else.
 - **Analyze** — the local model returns EN + ES translations, a summary, a grammar
   note, and a curated vocabulary list. Each item is cleaned up deterministically:
   - **Readings** are kana-only (hiragana, or katakana for loanwords). A kana word
@@ -85,7 +88,7 @@ Open **http://localhost:5173** and work across four tabs:
 
 | Tab | What it does |
 |-----|--------------|
-| **Upload & OCR** | Drag an image/PDF → native Vision OCR → analyze → curate → save or export. |
+| **Import** | Drag an image/PDF (native Vision OCR) or paste a YouTube URL (captions) → analyze → curate → save or export. |
 | **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. |
 | **Collections** | Browse your folders, review/remove pooled words, export to Anki or CSV. |
 | **Study** | Pick a deck, grade cards Again/Hard/Good/Easy (FSRS-6 scheduling), see analytics. |
@@ -109,6 +112,7 @@ yomi/
 │   │   │   └── jlpt_vocab.json # bundled per-level word lists (for JLPT decks)
 │   │   └── services/
 │   │       ├── ocr.py          # thin wrapper over scripts/ocr_vision.py
+│   │       ├── youtube.py       # YouTube caption fetch (only networked service)
 │   │       ├── ollama_client.py  # Ollama wrapper (detect/translate/analyze)
 │   │       ├── reading.py      # SudachiPy kana readings (local, graceful)
 │   │       ├── jlpt.py         # JLPT level + reading dictionary lookup
@@ -139,8 +143,8 @@ OCR uploads, and generated decks never leave your machine or enter version contr
 
 FastAPI serves everything under `/api` (docs at http://localhost:8000/docs):
 
-- **Analysis** — `POST /api/ocr`, `/api/translate`, `/api/analyze-vocab`,
-  `/api/quick-action`
+- **Analysis** — `POST /api/ocr`, `/api/youtube`, `/api/translate`,
+  `/api/analyze-vocab`, `/api/quick-action`
 - **Anki** — `POST /api/anki/export` (`.apkg` or CSV)
 - **Collections** — `GET/POST /api/collections`, `GET/DELETE /api/collections/{slug}`,
   `POST /api/collections/{slug}/items`, `/remove`, `GET /api/collections/{slug}/export`,
@@ -271,5 +275,7 @@ JLPT word lists derive from
 [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks)
 (based on the classic Tanos JLPT lists). Readings via
 [SudachiPy](https://github.com/WorksApplications/SudachiPy). Spaced-repetition
-scheduling via [FSRS](https://github.com/open-spaced-repetition/py-fsrs). OCR via
-Apple's Vision framework. Inference via [Ollama](https://ollama.com).
+scheduling via [FSRS](https://github.com/open-spaced-repetition/py-fsrs). YouTube
+captions via
+[youtube-transcript-api](https://github.com/jdepoix/youtube-transcript-api). OCR
+via Apple's Vision framework. Inference via [Ollama](https://ollama.com).
