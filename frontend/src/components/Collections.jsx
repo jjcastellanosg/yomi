@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createCollection,
   createSmartCollection,
   deleteCollection,
   downloadBlob,
-  exportCollection,
+  exportAll,
+  exportCollectionBundle,
   getCollection,
+  importBundle,
   listCollections,
   poolPreview,
   removeFromCollection,
@@ -19,7 +21,8 @@ const isSeedSlug = (slug) => /^jlpt-n[1-5]$/.test(slug);
 
 // Folder browser: lists saved collections, opens one to review/curate its
 // pooled vocabulary, builds self-updating "smart" collections that pool words by
-// JLPT level across collections, and exports to Anki or CSV.
+// JLPT level across collections, and moves collections between machines running
+// Yomi via import/export bundles.
 export default function Collections() {
   const [cols, setCols] = useState([]);
   const [openSlug, setOpenSlug] = usePersistentState("lw.openCollection", "");
@@ -28,6 +31,14 @@ export default function Collections() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [levelFilter, setLevelFilter] = useState("ALL");
+
+  // Transfer (import/export) state.
+  const [includeStudy, setIncludeStudy] = usePersistentState(
+    "lw.transferStudy",
+    true
+  );
+  const [transferMsg, setTransferMsg] = useState(null);
+  const importRef = useRef(null);
 
   // Smart-collection builder state (null when closed; "create" or a slug to edit).
   const [builder, setBuilder] = useState(null);
@@ -164,17 +175,60 @@ export default function Collections() {
     }
   }
 
-  async function handleExport(fmt) {
+  async function handleExportOne() {
     if (!detail) return;
     setBusy(true);
     setError(null);
     try {
-      const blob = await exportCollection(detail.slug, fmt);
-      downloadBlob(blob, `${detail.slug}.${fmt === "csv" ? "csv" : "apkg"}`);
+      const blob = await exportCollectionBundle(detail.slug, includeStudy);
+      downloadBlob(blob, `${detail.slug}.yomi.json`);
     } catch (e) {
       setError(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleExportAll() {
+    setBusy(true);
+    setError(null);
+    setTransferMsg(null);
+    try {
+      const blob = await exportAll(includeStudy);
+      const today = new Date().toISOString().slice(0, 10);
+      downloadBlob(blob, `yomi-backup-${today}.json`);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleImportFile(file) {
+    if (!file) return;
+    setBusy(true);
+    setError(null);
+    setTransferMsg(null);
+    try {
+      const bundle = JSON.parse(await file.text());
+      const r = await importBundle(bundle, includeStudy);
+      const parts = [];
+      if (r.collections_added) parts.push(`${r.collections_added} new`);
+      if (r.collections_merged) parts.push(`${r.collections_merged} merged`);
+      const study = r.study_restored
+        ? `; study restored for ${r.study_restored}`
+        : "";
+      setTransferMsg(
+        `Imported ${parts.join(", ") || "0 collections"} · ` +
+          `${r.items_added} word${r.items_added === 1 ? "" : "s"} added${study}.`
+      );
+    } catch (e) {
+      setError(
+        e instanceof SyntaxError ? "That file isn't a valid Yomi backup." : e.message
+      );
+    } finally {
+      setBusy(false);
+      if (importRef.current) importRef.current.value = "";
     }
   }
 
@@ -224,6 +278,50 @@ export default function Collections() {
           {builder ? "Close" : "✨ Smart collection"}
         </button>
       </div>
+
+      {/* Transfer bar — move collections to another computer running Yomi */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm">
+        <span className="font-medium text-muted">Transfer</span>
+        <label className="flex cursor-pointer items-center gap-1.5 text-muted">
+          <input
+            type="checkbox"
+            checked={includeStudy}
+            onChange={(e) => setIncludeStudy(e.target.checked)}
+            className="h-4 w-4 accent-accent"
+          />
+          Include study progress
+        </label>
+        <div className="flex-1" />
+        <button
+          onClick={handleExportAll}
+          disabled={busy || cols.length === 0}
+          className="btn-ghost"
+          title="Download all collections as one backup file"
+        >
+          Export all
+        </button>
+        <button
+          onClick={() => importRef.current?.click()}
+          disabled={busy}
+          className="btn-ghost"
+          title="Import a Yomi backup from another computer"
+        >
+          Import…
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => handleImportFile(e.target.files?.[0])}
+        />
+      </div>
+
+      {transferMsg && (
+        <p className="rounded-lg border border-accent bg-accent-soft px-3 py-2 text-sm text-fg">
+          {transferMsg}
+        </p>
+      )}
 
       {/* Smart-collection builder */}
       {builder && (
@@ -402,19 +500,13 @@ export default function Collections() {
                       </button>
                     )}
                     <button
-                      onClick={() => handleExport("apkg")}
-                      disabled={busy || !items.length}
-                      className="btn-accent"
-                    >
-                      {busy && <span className="spinner" />}
-                      Export to Anki
-                    </button>
-                    <button
-                      onClick={() => handleExport("csv")}
+                      onClick={handleExportOne}
                       disabled={busy || !items.length}
                       className="btn-ghost"
+                      title="Download this collection as a Yomi bundle"
                     >
-                      CSV
+                      {busy && <span className="spinner" />}
+                      Export
                     </button>
                     <button
                       onClick={handleDeleteCollection}

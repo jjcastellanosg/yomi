@@ -15,9 +15,6 @@ pyobjc-framework-Cocoa==10.3.2 ; sys_platform == "darwin"
 pyobjc-framework-Quartz==10.3.2 ; sys_platform == "darwin"
 pyobjc-framework-Vision==10.3.2 ; sys_platform == "darwin"
 
-# --- Anki deck generation (Step 3) ---
-genanki==0.13.1
-
 # --- Spaced repetition scheduling (FSRS-6, local, zero-cloud) ---
 # Same algorithm Anki recommends; beats SM-2 for ~99.6% of users. Pure Python,
 # no network. fsrs[optimizer] (adds torch) can later tune params from history.

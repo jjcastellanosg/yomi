@@ -56,7 +56,7 @@ export default function AnalyzePanel() {
         </div>
         {error && <span className="text-sm text-lang-ja">{error}</span>}
       </div>
-      <AnalysisResult analysis={analysis} deckName="Yomi" />
+      <AnalysisResult analysis={analysis} />
     </div>
   );
 }

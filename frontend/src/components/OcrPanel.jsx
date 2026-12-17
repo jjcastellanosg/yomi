@@ -213,7 +213,7 @@ export default function OcrPanel() {
         </div>
       )}
 
-      <AnalysisResult analysis={analysis} deckName="Yomi OCR" />
+      <AnalysisResult analysis={analysis} />
     </div>
   );
 }

@@ -1,1 +1,1 @@
-"""Service layer: OCR, local LLM inference, and Anki export."""
+"""Service layer: OCR, local LLM inference, collections, study, and transfer."""

@@ -5,8 +5,9 @@ Endpoints
     POST /api/ocr             image/PDF upload → extracted text
     POST /api/translate       text → EN + ES translation
     POST /api/analyze-vocab   text → full Analysis (translation, summary, vocab)
-    POST /api/anki/export     vocab list → downloadable .apkg (or .csv)
     POST /api/quick-action    text → compact overlay payload + clipboard string
+    GET  /api/export          all collections (+study) → Yomi transfer bundle
+    POST /api/import          restore a Yomi bundle on another machine
 
 Everything runs locally. Run with:
     cd backend && uvicorn app.main:app --reload --port 8000
@@ -14,18 +15,17 @@ Everything runs locally. Run with:
 from __future__ import annotations
 
 import sys
-import tempfile
 import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from app.config import PROJECT_ROOT, get_settings
 from app.models import Analysis, Language, QuickActionResult, VocabItem
-from app.services import anki, collections, ocr, study, youtube
+from app.services import collections, ocr, study, transfer, youtube
 from app.services.ollama_client import OllamaClient, OllamaError
 
 settings = get_settings()
@@ -50,12 +50,9 @@ class TextRequest(BaseModel):
     max_vocab: int = Field(default=12, ge=1, le=50)
 
 
-class AnkiExportRequest(BaseModel):
-    vocabulary: list[VocabItem] = Field(..., min_length=1)
-    deck_name: str = "Yomi"
-    language: Language = Language.UNKNOWN
-    fmt: str = Field("apkg", pattern="^(apkg|csv)$")
-    with_audio: bool = False
+class ImportRequest(BaseModel):
+    bundle: dict
+    restore_study: bool = False
 
 
 class CreateCollectionRequest(BaseModel):
@@ -195,44 +192,6 @@ def api_quick_action(req: TextRequest) -> QuickActionResult:
         raise HTTPException(502, str(exc)) from exc
 
 
-def _build_deck_file(
-    vocabulary: list[VocabItem],
-    deck_name: str,
-    fmt: str,
-    language: Language,
-    with_audio: bool,
-) -> FileResponse:
-    """Shared deck/CSV builder used by ad-hoc export and collection export."""
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    safe_name = "".join(c for c in deck_name if c.isalnum() or c in " -_").strip()
-    safe_name = safe_name.replace(" ", "_") or "deck"
-    out_dir = Path(tempfile.mkdtemp(prefix="lw_anki_", dir=DATA_DIR))
-    try:
-        if fmt == "csv":
-            out = anki.build_csv(vocabulary, out_dir / f"{safe_name}.csv")
-            media_type = "text/csv"
-        else:
-            out = anki.build_apkg(
-                vocabulary,
-                deck_name,
-                out_dir / f"{safe_name}.apkg",
-                language=language,
-                with_audio=with_audio,
-            )
-            media_type = "application/octet-stream"
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(500, f"Deck build failed: {exc}") from exc
-    return FileResponse(path=out, media_type=media_type, filename=out.name)
-
-
-@app.post("/api/anki/export")
-def api_anki_export(req: AnkiExportRequest) -> FileResponse:
-    """Build a downloadable Anki deck (.apkg) or CSV from vocabulary items."""
-    return _build_deck_file(
-        req.vocabulary, req.deck_name, req.fmt, req.language, req.with_audio
-    )
-
-
 # --- Collections (folder-style vocabulary lists) ----------------------------
 @app.get("/api/collections")
 def api_collections_list() -> list[dict]:
@@ -351,24 +310,37 @@ def api_study_reset(slug: str) -> dict:
     return {"reset": study.reset(slug)}
 
 
+def _bundle_response(bundle: dict, filename: str) -> JSONResponse:
+    return JSONResponse(
+        content=bundle,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/export")
+def api_export_all(include_study: bool = False) -> JSONResponse:
+    """Export all collections (optionally with study progress) as a Yomi bundle."""
+    bundle = transfer.export_bundle(include_study=include_study)
+    today = bundle["exported_at"][:10]
+    return _bundle_response(bundle, f"yomi-backup-{today}.json")
+
+
 @app.get("/api/collections/{slug}/export")
-def api_collections_export(
-    slug: str, fmt: str = "apkg", with_audio: bool = False
-) -> FileResponse:
-    """Export a whole collection as a downloadable .apkg or CSV."""
-    if fmt not in ("apkg", "csv"):
-        raise HTTPException(400, "fmt must be 'apkg' or 'csv'.")
-    data = collections.get(slug)
-    if data is None:
+def api_collections_export(slug: str, include_study: bool = False) -> JSONResponse:
+    """Export one collection (optionally with study progress) as a Yomi bundle."""
+    if collections.get(slug) is None:
         raise HTTPException(404, f"Collection '{slug}' not found.")
-    items = [VocabItem(**it) for it in data.get("items", [])]
-    if not items:
-        raise HTTPException(400, "Collection is empty — nothing to export.")
+    bundle = transfer.export_bundle(slugs=[slug], include_study=include_study)
+    return _bundle_response(bundle, f"{slug}.yomi.json")
+
+
+@app.post("/api/import")
+def api_import(req: ImportRequest) -> dict:
+    """Import a Yomi bundle (merge, non-destructive). Optionally restore study."""
     try:
-        language = Language(data.get("language", "unknown"))
-    except ValueError:
-        language = Language.UNKNOWN
-    return _build_deck_file(items, data["name"], fmt, language, with_audio)
+        return transfer.import_bundle(req.bundle, restore_study=req.restore_study)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 # Convenience root.

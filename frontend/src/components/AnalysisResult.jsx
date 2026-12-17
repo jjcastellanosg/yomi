@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { exportAnki } from "../api.js";
 import AddToCollection from "./AddToCollection.jsx";
 import Flashcards from "./Flashcards.jsx";
 
@@ -7,13 +6,11 @@ const LANG_LABEL = { en: "English", ja: "Japanese", es: "Spanish" };
 
 // Renders a full Analysis: language chip, translations, summary, grammar note,
 // and a curatable vocabulary list. Uncheck items you already know, OCR errors,
-// or jargon; only the kept items are exported to Anki.
-export default function AnalysisResult({ analysis, deckName = "Yomi" }) {
+// or jargon; keep the rest and save them to a collection to study in Yomi.
+export default function AnalysisResult({ analysis }) {
   const vocab = analysis?.vocabulary || [];
   const [view, setView] = useState("table");
   const [selected, setSelected] = useState(() => new Set(vocab.map((_, i) => i)));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
 
   // Reset the selection whenever a new analysis arrives.
   useEffect(() => {
@@ -33,31 +30,6 @@ export default function AnalysisResult({ analysis, deckName = "Yomi" }) {
   }
   function setAll(on) {
     setSelected(on ? new Set(vocab.map((_, i) => i)) : new Set());
-  }
-
-  async function handleExport(fmt) {
-    if (!kept.length) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const blob = await exportAnki({
-        vocabulary: kept,
-        deck_name: deckName,
-        language: lang,
-        fmt,
-        with_audio: false,
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = fmt === "csv" ? "deck.csv" : "deck.apkg";
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
   }
 
   return (
@@ -94,23 +66,6 @@ export default function AnalysisResult({ analysis, deckName = "Yomi" }) {
                 ]}
               />
             </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => handleExport("apkg")}
-                disabled={busy || !kept.length}
-                className="btn-accent"
-              >
-                {busy && <span className="spinner" />}
-                {busy ? "Building…" : `Export ${kept.length} to Anki`}
-              </button>
-              <button
-                onClick={() => handleExport("csv")}
-                disabled={busy || !kept.length}
-                className="btn-ghost"
-              >
-                CSV
-              </button>
-            </div>
           </div>
 
           <div className="flex items-center gap-3 text-xs text-muted">
@@ -144,12 +99,6 @@ export default function AnalysisResult({ analysis, deckName = "Yomi" }) {
             </p>
           )}
         </section>
-      )}
-
-      {error && (
-        <p className="rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-lang-ja">
-          {error}
-        </p>
       )}
     </div>
   );

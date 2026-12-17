@@ -9,7 +9,7 @@ vocabulary deck, and study it with spaced repetition — all processed on your M
 - **OCR** → native macOS **Vision framework** (`VNRecognizeTextRequest`) — no cloud, no keys
 - **Japanese readings** → [SudachiPy](https://github.com/WorksApplications/SudachiPy) morphological analysis (accurate kana for any word)
 - **JLPT levels** → bundled N5–N1 dictionary lookup (not an LLM guess)
-- **Backend** → FastAPI (OCR, translate, analyze, collections, study, Anki export)
+- **Backend** → FastAPI (OCR, translate, analyze, collections, study, transfer)
 - **Frontend** → Vite + React + Tailwind dashboard
 - **System-wide trigger** → macOS Quick Action / Shortcut / Raycast → local endpoint
 
@@ -37,13 +37,17 @@ Clone it on any Mac, run two commands, done. No API keys exist in this repo.
 - **Curate** — tick/untick items to drop words you already know, OCR errors, or
   jargon before saving.
 - **Collections** — pool vocabulary from many documents into named "folders"
-  (plain JSON files), deduplicated on (term, reading). Export a whole folder to
-  Anki (`.apkg`) or CSV. Stable card GUIDs mean a growing deck re-imports cleanly.
+  (plain JSON files), deduplicated on (term, reading).
 - **Smart collections** — self-updating pools filtered by JLPT level: pick levels
   (e.g. N2 + N1) and Yomi pools every matching word from your collections,
   excluding the bundled JLPT seed decks. Membership is recomputed on open, so
-  words from collections you add later appear automatically; study and export
-  work on them like any folder.
+  words from collections you add later appear automatically; study works on them
+  like any folder.
+- **Transfer** — move your work to another computer running Yomi. Export one
+  collection or a full backup of all of them to a single JSON bundle (optionally
+  with FSRS study progress), then import it on the other machine. Import is
+  non-destructive: new collections are created, existing ones gain any new words,
+  and nothing is overwritten.
 - **Study** — a swipeable flashcard tab powered by **FSRS-6** (the Free Spaced
   Repetition Scheduler Anki uses). Grade each card **Again / Hard / Good / Easy**
   (swipe left = Again, right = Good, or press 1–4); FSRS models each card's memory
@@ -93,13 +97,13 @@ Open **http://localhost:5173** and work across four tabs:
 
 | Tab | What it does |
 |-----|--------------|
-| **Import** | Drag an image/PDF (native Vision OCR) or paste a YouTube URL (captions) → analyze → curate → save or export. |
+| **Import** | Drag an image/PDF (native Vision OCR) or paste a YouTube URL (captions) → analyze → curate → save to a collection. |
 | **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. |
-| **Collections** | Browse your folders, review/remove pooled words, build **smart collections** (self-updating pools of words by JLPT level across your collections), export to Anki or CSV. |
+| **Collections** | Browse your folders, review/remove pooled words, build **smart collections** (self-updating pools of words by JLPT level across your collections), and export/import bundles to move them between machines. |
 | **Study** | Pick a deck, grade cards Again/Hard/Good/Easy (FSRS-6 scheduling), see analytics. |
 
 On any analysis you can adjust how many vocabulary items to extract, flip between
-a table and flashcard view, **Add to folder**, and **Export to Anki**.
+a table and flashcard view, and **Add to folder** to build up a collection.
 
 ---
 
@@ -121,7 +125,7 @@ yomi/
 │   │       ├── ollama_client.py  # Ollama wrapper (detect/translate/analyze)
 │   │       ├── reading.py      # SudachiPy kana readings (local, graceful)
 │   │       ├── jlpt.py         # JLPT level + reading dictionary lookup
-│   │       ├── anki.py         # genanki deck builder (+ CSV, local audio)
+│   │       ├── transfer.py     # import/export bundles (collections + study)
 │   │       ├── collections.py  # folder-style vocab collections (JSON)
 │   │       └── study.py        # FSRS-6 spaced-repetition engine
 │   └── requirements.txt
@@ -150,10 +154,11 @@ FastAPI serves everything under `/api` (docs at http://localhost:8000/docs):
 
 - **Analysis** — `POST /api/ocr`, `/api/youtube`, `/api/translate`,
   `/api/analyze-vocab`, `/api/quick-action`
-- **Anki** — `POST /api/anki/export` (`.apkg` or CSV)
 - **Collections** — `GET/POST /api/collections`, `GET/DELETE /api/collections/{slug}`,
-  `POST /api/collections/{slug}/items`, `/remove`, `GET /api/collections/{slug}/export`,
-  `POST /api/collections/seed-jlpt`
+  `POST /api/collections/{slug}/items`, `/remove`, `POST /api/collections/seed-jlpt`;
+  smart: `POST /api/collections/smart`, `/smart/preview`, `PUT /api/collections/{slug}/smart`
+- **Transfer** — `GET /api/export`, `GET /api/collections/{slug}/export` (Yomi
+  bundles, `?include_study=`), `POST /api/import`
 - **Study** — `GET /api/study/{slug}/queue`, `POST /api/study/{slug}/review`,
   `GET /api/study/{slug}/stats`, `POST /api/study/{slug}/reset`
 
@@ -207,16 +212,6 @@ python scripts/ocr_vision.py /path/to/document.pdf --languages ja-JP,en-US
 ```bash
 cd backend && python -m app.services.ollama_client "水を飲みます"
 ```
-
-**Anki deck** — turn a vocab/Analysis JSON into a `.apkg` (and/or CSV):
-
-```bash
-cd backend && python -m app.services.anki ../data/analysis.json \
-  --name "JA Study" --out ../data/deck.apkg --csv ../data/deck.csv --audio
-```
-
-`--audio` synthesizes local clips with macOS `say` (zero-cost, no cloud); omit it
-to leave `[sound:...]` placeholders. Import the `.apkg` into Anki directly.
 
 ### 4. (Optional) Regenerate the JLPT data
 

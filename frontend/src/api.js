@@ -82,17 +82,6 @@ export function downloadBlob(blob, filename) {
   URL.revokeObjectURL(url);
 }
 
-// Returns a Blob; caller triggers the download.
-export async function exportAnki(payload) {
-  return asBlob(
-    await fetch("/api/anki/export", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    })
-  );
-}
-
 // --- Collections (folder-style vocabulary lists) ---------------------------
 // Mutations fire a "yomi:collections" window event so open views can refresh.
 function collectionsChanged() {
@@ -188,11 +177,29 @@ export async function deleteCollection(slug) {
   return out;
 }
 
-export async function exportCollection(slug, fmt, withAudio = false) {
-  const q = new URLSearchParams({ fmt, with_audio: String(withAudio) });
+// --- Transfer: move collections between machines running Yomi ---------------
+export async function exportAll(includeStudy = false) {
+  const q = new URLSearchParams({ include_study: String(includeStudy) });
+  return asBlob(await fetch(`/api/export?${q}`));
+}
+
+export async function exportCollectionBundle(slug, includeStudy = false) {
+  const q = new URLSearchParams({ include_study: String(includeStudy) });
   return asBlob(
     await fetch(`/api/collections/${encodeURIComponent(slug)}/export?${q}`)
   );
+}
+
+export async function importBundle(bundle, restoreStudy = false) {
+  const out = await asJson(
+    await fetch("/api/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bundle, restore_study: restoreStudy }),
+    })
+  );
+  collectionsChanged();
+  return out;
 }
 
 export async function seedJlptDecks() {

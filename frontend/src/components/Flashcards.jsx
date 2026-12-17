@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 // In-app flashcard preview — renders the current vocabulary as flip cards so you
-// can check front/back before exporting to Anki (or just study in the browser).
+// can check front/back before saving the words to a collection to study.
 // Front: term + example context. Back: reading, EN/ES, part of speech + level.
 export default function Flashcards({ vocab = [] }) {
   const [i, setI] = useState(0);
