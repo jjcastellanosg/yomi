@@ -30,11 +30,11 @@ export default function App() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:py-10">
       <header className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold text-fg">
-            <Logo size={26} />
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-fg">
+            <Logo size={28} />
             Yomi
           </h1>
-          <p className="mt-0.5 text-sm text-muted">
+          <p className="mt-1 text-sm text-muted">
             Local EN · JA · ES reading &amp; language workbench
           </p>
         </div>
@@ -44,15 +44,16 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="mb-5 inline-flex w-full gap-1 rounded-xl border border-border bg-surface-2 p-1">
+      <nav className="mb-6 inline-flex w-full gap-1 rounded-2xl border border-border bg-surface-2 p-1">
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+            aria-current={tab === t.id ? "page" : undefined}
+            className={`flex-1 rounded-xl px-3 py-2 text-sm transition duration-150 ease-out ${
               tab === t.id
-                ? "bg-surface text-fg shadow-sm"
-                : "text-muted hover:text-fg"
+                ? "bg-surface font-semibold text-fg shadow-sm"
+                : "font-medium text-muted hover:text-fg"
             }`}
           >
             {t.label}
@@ -107,30 +108,75 @@ function ThemeToggle({ theme }) {
   const order = ["system", "light", "dark"];
   const next = () =>
     theme.setTheme(order[(order.indexOf(theme.theme) + 1) % order.length]);
-  const icon = { system: "🖥", light: "☀", dark: "☾" }[theme.theme];
   return (
     <button
       onClick={next}
-      className="btn-ghost h-9 w-9 p-0 text-base"
+      className="btn-ghost h-9 w-9 p-0"
       title={`Theme: ${theme.theme} (click to change)`}
       aria-label={`Theme: ${theme.theme}`}
     >
-      {icon}
+      <ThemeIcon which={theme.theme} />
     </button>
   );
 }
 
+function ThemeIcon({ which }) {
+  const common = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+  if (which === "light")
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+      </svg>
+    );
+  if (which === "dark")
+    return (
+      <svg {...common}>
+        <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+      </svg>
+    );
+  return (
+    <svg {...common}>
+      <rect x="2" y="4" width="20" height="13" rx="2" />
+      <path d="M8 21h8M12 17v4" />
+    </svg>
+  );
+}
+
 function HealthBadge({ status }) {
-  if (!status) return <span className="text-xs text-muted">checking…</span>;
+  if (!status)
+    return (
+      <span className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs text-muted">
+        <span className="spinner" style={{ width: ".6rem", height: ".6rem" }} />
+        checking…
+      </span>
+    );
   const ok = status.ollama_running;
   return (
     <div
       className="flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-xs font-medium"
       title={status.active_model ? `Model: ${status.active_model}` : undefined}
     >
-      <span
-        className={`h-2 w-2 rounded-full ${ok ? "bg-accent" : "bg-lang-es"}`}
-      />
+      <span className="relative flex h-2 w-2">
+        {ok && (
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+        )}
+        <span
+          className={`relative inline-flex h-2 w-2 rounded-full ${
+            ok ? "bg-accent" : "bg-lang-es"
+          }`}
+        />
+      </span>
       <span className={ok ? "text-fg" : "text-muted"}>
         {ok ? "Ollama ready" : "Ollama offline"}
       </span>

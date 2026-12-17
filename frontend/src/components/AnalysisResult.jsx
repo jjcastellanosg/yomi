@@ -81,8 +81,9 @@ export default function AnalysisResult({ analysis, deckName = "Yomi" }) {
               <h3 className="font-display text-base font-semibold text-fg">
                 Vocabulary
               </h3>
-              <span className="text-sm text-muted tabular-nums">
-                {kept.length} of {vocab.length} kept
+              <span className="text-sm text-muted">
+                <span className="num">{kept.length}</span> of{" "}
+                <span className="num">{vocab.length}</span> kept
               </span>
               <Segmented
                 value={view}
@@ -217,7 +218,7 @@ function VocabTable({ vocab, selected, onToggle }) {
               <tr
                 key={idx}
                 onClick={() => onToggle(idx)}
-                className={`cursor-pointer bg-surface hover:bg-surface-2 ${
+                className={`cursor-pointer bg-surface transition-colors hover:bg-surface-2 ${
                   on ? "" : "opacity-45"
                 }`}
               >

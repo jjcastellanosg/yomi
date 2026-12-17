@@ -116,11 +116,14 @@ function DeckGroup({ title, cols, onPick }) {
           <button
             key={c.slug}
             onClick={() => onPick(c.slug)}
-            className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-left transition-colors hover:border-accent"
+            className="card card-interactive group flex items-center justify-between gap-2 px-4 py-3 text-left hover:border-accent"
           >
             <span className="min-w-0 truncate font-medium text-fg">{c.name}</span>
-            <span className="shrink-0 text-xs tabular-nums text-muted">
-              {c.count} cards
+            <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+              <span className="num">{c.count}</span> cards
+              <span className="text-border-strong transition-transform group-hover:translate-x-0.5 group-hover:text-accent">
+                ›
+              </span>
             </span>
           </button>
         ))}
@@ -235,7 +238,7 @@ function StudySession({ slug, name, onExit }) {
         <h2 className="min-w-0 truncate font-display text-lg font-semibold text-fg">
           {name}
         </h2>
-        <span className="text-sm tabular-nums text-muted">
+        <span className="num text-sm text-muted">
           {done ? cards.length : Math.min(idx + 1, cards.length)} /{" "}
           {cards.length}
         </span>
@@ -325,7 +328,9 @@ function StudySession({ slug, name, onExit }) {
           <div className="flex items-center justify-between gap-2">
             <button
               onClick={() => rate("again")}
-              className="flex-1 rounded-xl border border-lang-es bg-surface py-2.5 text-sm font-semibold text-lang-es hover:bg-surface-2"
+              className="flex-1 rounded-xl border border-lang-es bg-surface py-2.5 text-sm font-semibold text-lang-es
+                         transition duration-150 ease-out hover:-translate-y-px hover:bg-surface-2 hover:shadow-sm
+                         active:translate-y-0 active:shadow-none"
             >
               ↻ Re-study
               <span className="ml-1 text-xs opacity-60">←</span>
@@ -338,7 +343,9 @@ function StudySession({ slug, name, onExit }) {
             </button>
             <button
               onClick={() => rate("known")}
-              className="flex-1 rounded-xl border border-accent bg-surface py-2.5 text-sm font-semibold text-accent hover:bg-surface-2"
+              className="flex-1 rounded-xl border border-accent bg-surface py-2.5 text-sm font-semibold text-accent
+                         transition duration-150 ease-out hover:-translate-y-px hover:bg-surface-2 hover:shadow-sm
+                         active:translate-y-0 active:shadow-none"
             >
               ✓ Got it
               <span className="ml-1 text-xs opacity-60">→</span>
@@ -347,13 +354,18 @@ function StudySession({ slug, name, onExit }) {
 
           <div className="flex justify-center gap-4 text-xs text-muted">
             <span>
-              <span className="text-accent">●</span> {session.known} remembered
+              <span className="text-accent">●</span>{" "}
+              <span className="num">{session.known}</span> remembered
             </span>
             <span>
-              <span className="text-lang-es">●</span> {session.again} re-study
+              <span className="text-lang-es">●</span>{" "}
+              <span className="num">{session.again}</span> re-study
             </span>
             {queue.due_count + queue.new_count > cards.length && (
-              <span>{queue.due_count} due · {queue.new_count} new</span>
+              <span>
+                <span className="num">{queue.due_count}</span> due ·{" "}
+                <span className="num">{queue.new_count}</span> new
+              </span>
             )}
           </div>
         </>
@@ -391,9 +403,9 @@ function SessionSummary({ session, stats, onMore, onExit }) {
           Session complete
         </p>
         <p className="mt-1 text-sm text-muted">
-          {total} reviewed · <span className="text-accent">{session.known}</span>{" "}
-          remembered · <span className="text-lang-es">{session.again}</span>{" "}
-          to re-study
+          <span className="num">{total}</span> reviewed ·{" "}
+          <span className="num text-accent">{session.known}</span> remembered ·{" "}
+          <span className="num text-lang-es">{session.again}</span> to re-study
         </p>
         <div className="mt-4 flex justify-center gap-2">
           <button onClick={onMore} className="btn-accent">
@@ -424,14 +436,17 @@ function StatsPanel({ stats, compact = false }) {
     },
   ];
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface px-4 py-3">
+    <div className={compact ? "space-y-0" : "card space-y-4 px-4 py-4"}>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         {tiles.map((t) => (
-          <div key={t.label} className="text-center">
-            <div className={`text-lg font-semibold tabular-nums ${t.tone}`}>
+          <div
+            key={t.label}
+            className="rounded-xl border border-border bg-surface-2 px-2 py-2.5 text-center"
+          >
+            <div className={`num text-xl font-semibold leading-none ${t.tone}`}>
               {t.value}
             </div>
-            <div className="text-[11px] uppercase tracking-wide text-muted">
+            <div className="mt-1.5 text-[10px] font-medium uppercase tracking-wide text-muted">
               {t.label}
             </div>
           </div>
@@ -444,36 +459,54 @@ function StatsPanel({ stats, compact = false }) {
 
 function ActivityChart({ daily = [] }) {
   const max = Math.max(1, ...daily.map((d) => d.reviews));
+  const total = daily.reduce((s, d) => s + d.reviews, 0);
   const dayLabel = (iso) =>
     new Date(iso + "T00:00:00").toLocaleDateString(undefined, {
       weekday: "short",
     })[0];
   return (
     <div>
-      <div className="mb-1 flex items-center justify-between">
+      <div className="mb-2 flex items-center justify-between">
         <span className="label">Last 7 days</span>
-        <span className="text-[11px] text-muted">reviews</span>
+        <div className="flex items-center gap-3 text-[11px] text-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-sm bg-accent" /> remembered
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-sm bg-lang-es" /> re-study
+          </span>
+          <span className="num text-fg">{total}</span>
+        </div>
       </div>
-      <div className="flex h-24 items-end gap-1.5">
-        {daily.map((d) => (
-          <div
-            key={d.day}
-            className="flex flex-1 flex-col items-center gap-1"
-            title={`${d.day}: ${d.reviews} reviews (${d.known} ✓ / ${d.again} ↻)`}
-          >
-            <div className="flex w-full flex-1 flex-col justify-end">
-              <div
-                className="w-full rounded-t bg-accent"
-                style={{ height: `${(d.known / max) * 100}%` }}
-              />
-              <div
-                className="w-full bg-lang-es"
-                style={{ height: `${(d.again / max) * 100}%` }}
-              />
+      <div className="flex h-24 items-end gap-1.5 border-b border-border pb-px">
+        {daily.map((d) => {
+          const empty = d.reviews === 0;
+          return (
+            <div
+              key={d.day}
+              className="group flex flex-1 flex-col items-center gap-1"
+              title={`${d.day}: ${d.reviews} reviews (${d.known} ✓ / ${d.again} ↻)`}
+            >
+              <div className="flex w-full flex-1 origin-bottom animate-grow-up flex-col justify-end">
+                {empty ? (
+                  <div className="h-[3px] w-full rounded-full bg-border" />
+                ) : (
+                  <>
+                    <div
+                      className="w-full rounded-t-sm bg-lang-es transition-opacity group-hover:opacity-80"
+                      style={{ height: `${(d.again / max) * 100}%` }}
+                    />
+                    <div
+                      className="w-full bg-accent transition-opacity group-hover:opacity-80"
+                      style={{ height: `${(d.known / max) * 100}%` }}
+                    />
+                  </>
+                )}
+              </div>
+              <span className="text-[10px] text-muted">{dayLabel(d.day)}</span>
             </div>
-            <span className="text-[10px] text-muted">{dayLabel(d.day)}</span>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -4,7 +4,8 @@
 
 /* ---------------------------------------------------------------------------
    Design tokens. Warm-paper neutrals in light, cool sumi-ink in dark, with a
-   single teal accent and three semantic language hues (EN/JA/ES).
+   single teal accent and three semantic language hues (EN/JA/ES). One system:
+   one radius scale, one elevation scale, one motion language.
 --------------------------------------------------------------------------- */
 :root {
   --bg: #faf8f5;
@@ -13,6 +14,7 @@
   --fg: #1d1b17;
   --muted: #6c675e;
   --border: #e7e2d9;
+  --border-strong: #d6cfc2; /* hover/active borders (alpha modifiers can't tint css-var colors) */
   --accent: #0f766e;
   --accent-fg: #ffffff;
   --accent-soft: #d7efec;
@@ -28,6 +30,7 @@
   --fg: #ece9e3;
   --muted: #9a9790;
   --border: #2c2f37;
+  --border-strong: #3c404a;
   --accent: #2dd4bf;
   --accent-fg: #0b2b28;
   --accent-soft: #113b37;
@@ -40,11 +43,19 @@
   body {
     @apply bg-bg text-fg antialiased;
     font-feature-settings: "cv05", "ss01";
+    /* A whisper of warmth behind the paper, fixed so it never scrolls. */
+    background-image: radial-gradient(
+      70rem 40rem at 50% -8rem,
+      var(--accent-soft),
+      transparent 60%
+    );
+    background-attachment: fixed;
   }
   h1,
   h2,
   h3 {
     @apply font-display tracking-tight;
+    text-wrap: balance;
   }
   :focus-visible {
     @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-bg;
@@ -55,25 +66,48 @@
 }
 
 @layer components {
+  /* Surfaces -------------------------------------------------------------- */
   .card {
-    @apply rounded-xl border border-border bg-surface shadow-card;
+    @apply rounded-2xl border border-border bg-surface shadow-card;
   }
+  /* A card/tile that responds to the pointer: lifts and deepens on hover. */
+  .card-interactive {
+    @apply cursor-pointer transition duration-200 ease-out
+           hover:-translate-y-0.5 hover:border-border-strong hover:shadow-lift
+           active:translate-y-0 active:shadow-card;
+  }
+
+  /* Buttons — one pair. They step on hover and press on click. ------------ */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
-           transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium
+           transition duration-150 ease-out
+           active:translate-y-px
+           disabled:cursor-not-allowed disabled:opacity-50
+           disabled:hover:translate-y-0 disabled:hover:shadow-none;
   }
   .btn-accent {
-    @apply btn bg-accent text-accent-fg hover:brightness-110 active:brightness-95;
+    @apply btn bg-accent text-accent-fg shadow-sm
+           hover:-translate-y-px hover:shadow-lift hover:brightness-[1.06]
+           active:translate-y-0 active:brightness-95 active:shadow-sm;
   }
   .btn-ghost {
-    @apply btn border border-border bg-surface text-fg hover:bg-surface-2;
+    @apply btn border border-border bg-surface text-fg
+           hover:-translate-y-px hover:border-border-strong hover:bg-surface-2 hover:shadow-sm
+           active:translate-y-0 active:shadow-none;
   }
+
+  /* Text bits ------------------------------------------------------------- */
   .label {
     @apply text-xs font-semibold uppercase tracking-wider text-muted;
   }
   .field {
-    @apply w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 text-fg
-           placeholder:text-muted focus:border-accent focus:outline-none;
+    @apply w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-fg
+           transition-colors placeholder:text-muted
+           focus:border-accent focus:outline-none;
+  }
+  /* Numerals and tabular data: mono + lining figures for precision. */
+  .num {
+    @apply font-mono tabular-nums;
   }
 }
 
@@ -119,9 +153,21 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
   .flip-inner,
   .spinner {
     transition: none;
     animation: none;
+  }
+  .card-interactive:hover,
+  .btn-accent:hover,
+  .btn-ghost:hover {
+    transform: none;
   }
 }

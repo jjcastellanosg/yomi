@@ -13,7 +13,7 @@ export default function VocabSlider({ value, onChange }) {
         className="h-1 w-28 cursor-pointer accent-accent"
         aria-label="Maximum vocabulary items"
       />
-      <span className="w-6 text-right tabular-nums text-fg">{value}</span>
+      <span className="num w-6 text-right text-fg">{value}</span>
     </label>
   );
 }

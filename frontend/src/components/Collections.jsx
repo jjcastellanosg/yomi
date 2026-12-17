@@ -129,14 +129,14 @@ export default function Collections() {
               <li key={c.slug}>
                 <button
                   onClick={() => setOpenSlug(c.slug)}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition duration-150 ease-out ${
                     c.slug === openSlug
-                      ? "border-accent bg-accent-soft text-fg"
-                      : "border-border bg-surface text-muted hover:text-fg"
+                      ? "border-accent bg-accent-soft text-fg shadow-sm"
+                      : "border-border bg-surface text-muted hover:border-border-strong hover:bg-surface-2 hover:text-fg"
                   }`}
                 >
                   <span className="min-w-0 truncate font-medium">{c.name}</span>
-                  <span className="shrink-0 tabular-nums text-xs text-muted">
+                  <span className="num shrink-0 text-xs text-muted">
                     {c.count}
                   </span>
                 </button>
@@ -157,8 +157,9 @@ export default function Collections() {
                     <h3 className="font-display text-base font-semibold text-fg">
                       {detail.name}
                     </h3>
-                    <span className="text-sm text-muted tabular-nums">
-                      {items.length} word{items.length === 1 ? "" : "s"}
+                    <span className="text-sm text-muted">
+                      <span className="num">{items.length}</span> word
+                      {items.length === 1 ? "" : "s"}
                     </span>
                   </div>
                   <div className="flex gap-2">
@@ -205,7 +206,10 @@ export default function Collections() {
                       </thead>
                       <tbody className="divide-y divide-border">
                         {items.map((v, i) => (
-                          <tr key={`${v.term}-${i}`} className="bg-surface">
+                          <tr
+                            key={`${v.term}-${i}`}
+                            className="group bg-surface transition-colors hover:bg-surface-2"
+                          >
                             <td className="px-3 py-2 font-medium text-fg">
                               {v.term}
                             </td>
@@ -218,7 +222,7 @@ export default function Collections() {
                             <td className="px-3 py-2 text-xs text-muted">
                               {v.level || "—"}
                             </td>
-                            <td className="px-3 py-2">
+                            <td className="px-3 py-2 text-right">
                               <button
                                 onClick={() =>
                                   removeFromCollection(
@@ -227,7 +231,7 @@ export default function Collections() {
                                     v.reading
                                   )
                                 }
-                                className="text-muted hover:text-lang-ja"
+                                className="rounded-md px-1.5 text-muted opacity-0 transition hover:text-lang-ja focus-visible:opacity-100 group-hover:opacity-100"
                                 title={`Remove ${v.term}`}
                                 aria-label={`Remove ${v.term}`}
                               >
