@@ -75,7 +75,8 @@ class RemoveItemRequest(BaseModel):
 class ReviewRequest(BaseModel):
     term: str = Field(..., min_length=1)
     reading: str | None = None
-    result: str = Field(..., pattern="^(known|again)$")
+    # FSRS grades; "known"/"again" kept as legacy aliases (→ Good/Again).
+    result: str = Field(..., pattern="^(again|hard|good|easy|known)$")
 
 
 # --- Helpers ----------------------------------------------------------------
@@ -267,7 +268,7 @@ def api_study_queue(slug: str, limit: int = 20, new_limit: int = 15) -> dict:
 
 @app.post("/api/study/{slug}/review")
 def api_study_review(slug: str, req: ReviewRequest) -> dict:
-    """Record a review result for a card ('known' promotes, 'again' resets)."""
+    """Record an FSRS review grade (again/hard/good/easy) for a card."""
     result = study.review(slug, req.term, req.reading, req.result)
     if result is None:
         raise HTTPException(404, f"Collection '{slug}' not found.")
@@ -276,7 +277,7 @@ def api_study_review(slug: str, req: ReviewRequest) -> dict:
 
 @app.get("/api/study/{slug}/stats")
 def api_study_stats(slug: str) -> dict:
-    """Return study analytics (box breakdown, due count, 7-day activity)."""
+    """Return study analytics (state breakdown, due count, 7-day activity)."""
     result = study.stats(slug)
     if result is None:
         raise HTTPException(404, f"Collection '{slug}' not found.")

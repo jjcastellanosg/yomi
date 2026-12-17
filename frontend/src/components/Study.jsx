@@ -10,6 +10,15 @@ import { usePersistentState } from "../hooks/usePersistentState.js";
 
 const SWIPE_THRESHOLD = 110; // px to commit a swipe
 
+// FSRS grades shown after reveal. Swipe is a shortcut for the two common ones
+// (left = Again, right = Good); number keys 1–4 hit any grade.
+const GRADES = [
+  { id: "again", label: "Again", key: "1", cls: "border-lang-es text-lang-es" },
+  { id: "hard", label: "Hard", key: "2", cls: "border-border-strong text-muted" },
+  { id: "good", label: "Good", key: "3", cls: "border-accent text-accent" },
+  { id: "easy", label: "Easy", key: "4", cls: "border-lang-en text-lang-en" },
+];
+
 // Study tab: pick a collection, then review its cards as swipeable flip cards.
 // Swipe right / → = remembered (promote), left / ← = re-study (reset). Progress
 // is Leitner-boxed and spaced on the backend; analytics summarize each deck.
@@ -64,10 +73,11 @@ function DeckPicker({ cols, onPick }) {
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted">
-        Pick a deck to study. Swipe or use the arrow keys —{" "}
-        <span className="text-accent">right = remembered</span>,{" "}
-        <span className="text-lang-es">left = re-study</span>. Cards are spaced
-        out over days as you get them right.
+        Pick a deck to study. Swipe{" "}
+        <span className="text-accent">right = Good</span>,{" "}
+        <span className="text-lang-es">left = Again</span>, or grade{" "}
+        <span className="num">1–4</span> after flipping. Intervals adapt to each
+        card with FSRS — the scheduler Anki uses.
       </p>
 
       {cols.length === 0 && (
@@ -169,12 +179,16 @@ function StudySession({ slug, name, onExit }) {
   const done = queue && idx >= cards.length;
 
   const rate = useCallback(
-    (result) => {
+    (grade) => {
       if (committing.current || !card) return;
       committing.current = true;
-      setFlyX(result === "known" ? 1 : -1);
-      studyReview(slug, card.term, card.reading, result).catch(() => {});
-      setSession((s) => ({ ...s, [result]: s[result] + 1 }));
+      const again = grade === "again";
+      setFlyX(again ? -1 : 1);
+      studyReview(slug, card.term, card.reading, grade).catch(() => {});
+      setSession((s) => {
+        const bucket = again ? "again" : "known";
+        return { ...s, [bucket]: s[bucket] + 1 };
+      });
       setTimeout(() => {
         setFlyX(0);
         setDragX(0);
@@ -186,12 +200,13 @@ function StudySession({ slug, name, onExit }) {
     [card, slug]
   );
 
-  // Keyboard: ←/→ rate, space/enter flip.
+  // Keyboard: 1–4 grade, ←/→ shortcut (Again/Good), space/enter flip.
   useEffect(() => {
     if (!card) return undefined;
     const onKey = (e) => {
-      if (e.key === "ArrowRight") rate("known");
+      if (e.key === "ArrowRight") rate("good");
       else if (e.key === "ArrowLeft") rate("again");
+      else if (e.key >= "1" && e.key <= "4") rate(GRADES[Number(e.key) - 1].id);
       else if (e.key === " " || e.key === "Enter") {
         e.preventDefault();
         setFlipped((f) => !f);
@@ -216,7 +231,7 @@ function StudySession({ slug, name, onExit }) {
     const dx = dragX;
     startX.current = null;
     setDragging(false);
-    if (dx > SWIPE_THRESHOLD) rate("known");
+    if (dx > SWIPE_THRESHOLD) rate("good");
     else if (dx < -SWIPE_THRESHOLD) rate("again");
     else setDragX(0);
   }
@@ -267,13 +282,13 @@ function StudySession({ slug, name, onExit }) {
               className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border-2 border-lang-es px-2 py-1 text-xs font-bold uppercase text-lang-es"
               style={{ opacity: againHint }}
             >
-              ↻ Re-study
+              ↻ Again
             </div>
             <div
               className="pointer-events-none absolute right-3 top-3 z-10 rounded-lg border-2 border-accent px-2 py-1 text-xs font-bold uppercase text-accent"
               style={{ opacity: knownHint }}
             >
-              ✓ Got it
+              ✓ Good
             </div>
 
             <div
@@ -318,37 +333,35 @@ function StudySession({ slug, name, onExit }) {
               ) : (
                 <span className="label">Tap to reveal</span>
               )}
-              <div className="mt-1 text-xs text-muted">
-                {[card.level, `box ${card.box}`].filter(Boolean).join(" · ")}
+              <div className="mt-1 text-xs capitalize text-muted">
+                {[card.level, card.state && card.state !== "new" ? card.state : null]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
             </div>
           </div>
 
-          {/* Controls */}
-          <div className="flex items-center justify-between gap-2">
-            <button
-              onClick={() => rate("again")}
-              className="flex-1 rounded-xl border border-lang-es bg-surface py-2.5 text-sm font-semibold text-lang-es
-                         transition duration-150 ease-out hover:-translate-y-px hover:bg-surface-2 hover:shadow-sm
-                         active:translate-y-0 active:shadow-none"
-            >
-              ↻ Re-study
-              <span className="ml-1 text-xs opacity-60">←</span>
-            </button>
+          {/* Controls — four FSRS grades (+ Flip). */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-4 gap-2">
+              {GRADES.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => rate(g.id)}
+                  className={`rounded-xl border bg-surface py-2.5 text-sm font-semibold
+                             transition duration-150 ease-out hover:-translate-y-px hover:bg-surface-2 hover:shadow-sm
+                             active:translate-y-0 active:shadow-none ${g.cls}`}
+                >
+                  {g.label}
+                  <span className="num ml-1 text-[10px] opacity-50">{g.key}</span>
+                </button>
+              ))}
+            </div>
             <button
               onClick={() => setFlipped((f) => !f)}
-              className="btn-ghost px-4 py-2.5 text-sm"
+              className="btn-ghost w-full py-2 text-sm"
             >
-              Flip
-            </button>
-            <button
-              onClick={() => rate("known")}
-              className="flex-1 rounded-xl border border-accent bg-surface py-2.5 text-sm font-semibold text-accent
-                         transition duration-150 ease-out hover:-translate-y-px hover:bg-surface-2 hover:shadow-sm
-                         active:translate-y-0 active:shadow-none"
-            >
-              ✓ Got it
-              <span className="ml-1 text-xs opacity-60">→</span>
+              Flip <span className="ml-1 text-xs opacity-60">space</span>
             </button>
           </div>
 

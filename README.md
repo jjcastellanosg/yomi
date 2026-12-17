@@ -36,9 +36,13 @@ Clone it on any Mac, run two commands, done. No API keys exist in this repo.
 - **Collections** — pool vocabulary from many documents into named "folders"
   (plain JSON files), deduplicated on (term, reading). Export a whole folder to
   Anki (`.apkg`) or CSV. Stable card GUIDs mean a growing deck re-imports cleanly.
-- **Study** — a swipeable flashcard tab with **Leitner spaced repetition**: swipe
-  right (remembered) to promote a card, left (re-study) to reset it. Cards come
-  back on a schedule (1 → 3 → 7 → 14 → 30 days), with per-deck analytics.
+- **Study** — a swipeable flashcard tab powered by **FSRS-6** (the Free Spaced
+  Repetition Scheduler Anki uses). Grade each card **Again / Hard / Good / Easy**
+  (swipe left = Again, right = Good, or press 1–4); FSRS models each card's memory
+  and schedules the next review to hit a target retention (90%). Runs fully
+  offline via the local [`fsrs`](https://github.com/open-spaced-repetition/py-fsrs)
+  library, with per-deck analytics. Progress from the earlier Leitner scheduler is
+  migrated automatically.
 - **JLPT decks** — one click loads **N5–N1** as ready-to-study decks (~7,900 words
   with readings, English meanings, and levels) from the bundled dictionary.
 - **System-wide hotkey** — grab highlighted text anywhere → instant breakdown on
@@ -84,7 +88,7 @@ Open **http://localhost:5173** and work across four tabs:
 | **Upload & OCR** | Drag an image/PDF → native Vision OCR → analyze → curate → save or export. |
 | **Text Analyzer** | Paste EN/JA/ES text → translations, summary, grammar, vocabulary. |
 | **Collections** | Browse your folders, review/remove pooled words, export to Anki or CSV. |
-| **Study** | Pick a deck, swipe through cards (spaced repetition), see analytics. |
+| **Study** | Pick a deck, grade cards Again/Hard/Good/Easy (FSRS-6 scheduling), see analytics. |
 
 On any analysis you can adjust how many vocabulary items to extract, flip between
 a table and flashcard view, **Add to folder**, and **Export to Anki**.
@@ -110,7 +114,7 @@ yomi/
 │   │       ├── jlpt.py         # JLPT level + reading dictionary lookup
 │   │       ├── anki.py         # genanki deck builder (+ CSV, local audio)
 │   │       ├── collections.py  # folder-style vocab collections (JSON)
-│   │       └── study.py        # Leitner spaced-repetition engine
+│   │       └── study.py        # FSRS-6 spaced-repetition engine
 │   └── requirements.txt
 ├── frontend/                  # Vite + React + Tailwind dashboard
 ├── scripts/
@@ -266,5 +270,6 @@ shortcuts/quick_action.sh --grab   # copies current selection, then analyzes
 JLPT word lists derive from
 [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks)
 (based on the classic Tanos JLPT lists). Readings via
-[SudachiPy](https://github.com/WorksApplications/SudachiPy). OCR via Apple's
-Vision framework. Inference via [Ollama](https://ollama.com).
+[SudachiPy](https://github.com/WorksApplications/SudachiPy). Spaced-repetition
+scheduling via [FSRS](https://github.com/open-spaced-repetition/py-fsrs). OCR via
+Apple's Vision framework. Inference via [Ollama](https://ollama.com).

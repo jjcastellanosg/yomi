@@ -1,19 +1,33 @@
-"""Leitner-box spaced repetition over a collection, persisted as JSON.
+"""FSRS-6 spaced repetition over a collection, persisted as JSON.
 
-Each collection gets a study-progress file at `data/study/<slug>.json`:
+Scheduling uses the Free Spaced Repetition Scheduler (FSRS-6) via the local,
+MIT-licensed `fsrs` package — the same algorithm Anki recommends, running
+entirely offline. Each collection gets a study-progress file at
+`data/study/<slug>.json`:
 
     {
       "slug": "...",
-      "cards": { "水␟みず": {"box": 2, "due": "...", "last": "...",
-                            "reps": 3, "lapses": 1} },
-      "daily": { "2026-12-02": {"reviews": 10, "known": 7, "again": 3} }
+      "cards": {
+        "水␟みず": {
+          "card": {"card_id": ..., "state": 2, "step": null,
+                   "stability": 12.3, "difficulty": 5.1,
+                   "due": "...", "last_review": "..."},
+          "logs": [{"rating": 3, "review_datetime": "..."}],
+          "reps": 3, "lapses": 1
+        }
+      },
+      "daily": {"2026-12-02": {"reviews": 10, "known": 7, "again": 3}}
     }
 
-A card lives in a Leitner box (0 = new/unseen, 1..5). "Remembered" promotes it
-one box (longer interval); "re-study" drops it back to box 1. The next review is
-due after the box's interval. A study queue serves cards that are due now, then
-fills with new cards. Progress is keyed on (term, reading) so it survives edits
-to the collection and never touches the vocabulary itself.
+A card not present in `cards` is "new" (never reviewed). A grade of
+again/hard/good/easy feeds FSRS, which updates the card's memory state
+(stability + difficulty) and schedules the next review to hit the target
+retention. Per-card `logs` are kept so the FSRS optimizer can later tune
+parameters from real history. Progress is keyed on (term, reading), so it
+survives edits to the collection and never touches the vocabulary itself.
+
+Legacy Leitner progress (box/interval files from the previous scheduler) is
+migrated to FSRS state transparently on first read.
 """
 from __future__ import annotations
 
@@ -22,18 +36,47 @@ import os
 import random
 import tempfile
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
+
+from fsrs import Card, Rating, Scheduler, State
 
 from app.config import PROJECT_ROOT
 from app.services import collections
 
 STUDY_DIR = PROJECT_ROOT / "data" / "study"
 
-# Leitner intervals in days, indexed by box. Box 0 = new (due immediately).
-BOX_INTERVALS = [0, 1, 3, 7, 14, 30]
-MAX_BOX = len(BOX_INTERVALS) - 1  # 5 = "mature"
+# FSRS target recall probability for scheduling (Anki's default). Higher means
+# more frequent reviews and better retention.
+DEFAULT_RETENTION = 0.9
+# Stability (in days) at or above which a "review" card counts as mature — the
+# same 21-day convention Anki uses for its mature/young split.
+MATURE_STABILITY_DAYS = 21.0
+
+# String grades accepted from the UI → FSRS ratings. "known"/"again" are legacy
+# aliases from the old binary Leitner UI.
+_RATINGS = {
+    "again": Rating.Again,
+    "hard": Rating.Hard,
+    "good": Rating.Good,
+    "easy": Rating.Easy,
+    "known": Rating.Good,
+}
+
+# Legacy Leitner intervals (days) by box, used only to warm-start migration.
+_BOX_INTERVALS = [0, 1, 3, 7, 14, 30]
 
 _SEP = "␟"  # visible separator unlikely to appear in a term/reading
+
+
+@lru_cache(maxsize=1)
+def _scheduler() -> Scheduler:
+    """Shared FSRS scheduler with default FSRS-6 parameters.
+
+    Defaults already outperform SM-2 for ~99.6% of users; per-deck optimization
+    from `logs` can be added later via fsrs[optimizer].
+    """
+    return Scheduler(desired_retention=DEFAULT_RETENTION)
 
 
 def _now() -> datetime:
@@ -56,14 +99,60 @@ def _path(slug: str) -> Path:
     return STUDY_DIR / f"{slug}.json"
 
 
+def _parse_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _migrate_entry(old: dict) -> dict | None:
+    """Convert a legacy Leitner entry {box, due, ...} to an FSRS entry.
+
+    Box 0 (new/unseen) returns None so the card stays "new". Boxes 1..5 become
+    FSRS review cards warm-started with stability ≈ the box's old interval.
+    """
+    box = int(old.get("box", 0) or 0)
+    if box <= 0:
+        return None
+    stability = float(_BOX_INTERVALS[min(box, len(_BOX_INTERVALS) - 1)]) or 1.0
+    card = Card(
+        state=State.Review,
+        step=None,
+        stability=stability,
+        difficulty=5.0,  # neutral mid-point; FSRS will adapt from real grades
+        due=_parse_dt(old.get("due")) or _now(),
+        last_review=_parse_dt(old.get("last")),
+    )
+    return {
+        "card": card.to_dict(),
+        "logs": [],
+        "reps": int(old.get("reps", 0) or 0),
+        "lapses": int(old.get("lapses", 0) or 0),
+    }
+
+
 def _read(slug: str) -> dict:
     try:
         data = json.loads(_path(slug).read_text(encoding="utf-8"))
-        data.setdefault("cards", {})
-        data.setdefault("daily", {})
-        return data
     except (OSError, json.JSONDecodeError):
         return {"slug": slug, "cards": {}, "daily": {}}
+    data.setdefault("cards", {})
+    data.setdefault("daily", {})
+    # Transparently migrate any legacy Leitner entries (no "card" key).
+    migrated: dict[str, dict] = {}
+    for key, entry in data["cards"].items():
+        if isinstance(entry, dict) and "card" in entry:
+            migrated[key] = entry
+        elif isinstance(entry, dict):  # legacy Leitner shape
+            converted = _migrate_entry(entry)
+            if converted is not None:
+                migrated[key] = converted
+    data["cards"] = migrated
+    return data
 
 
 def _write(slug: str, data: dict) -> None:
@@ -78,22 +167,17 @@ def _write(slug: str, data: dict) -> None:
         Path(tmp).unlink(missing_ok=True)
 
 
-def _is_due(state: dict, now: datetime) -> bool:
-    due = state.get("due")
-    if not due:
-        return True
-    try:
-        return datetime.fromisoformat(due) <= now
-    except ValueError:
-        return True
+def _load_card(entry: dict) -> Card:
+    return Card.from_dict(entry["card"])
 
 
 # --- Public API -------------------------------------------------------------
 def queue(slug: str, limit: int = 20, new_limit: int = 15) -> dict | None:
     """Return a shuffled study queue: due cards first, then new cards.
 
-    Each returned card merges the vocabulary fields with its current box.
-    None if the collection doesn't exist.
+    Each returned card merges the vocabulary fields with its FSRS `state`
+    ("new" | "learning" | "review" | "relearning"). None if the collection
+    doesn't exist.
     """
     coll = collections.get(slug)
     if coll is None:
@@ -103,13 +187,13 @@ def queue(slug: str, limit: int = 20, new_limit: int = 15) -> dict | None:
     due_cards: list[dict] = []
     new_cards: list[dict] = []
     for it in coll.get("items", []):
-        state = cards.get(_key(it.get("term"), it.get("reading")))
-        box = (state or {}).get("box", 0)
-        merged = {**it, "box": box}
-        if not state or box == 0:
-            new_cards.append(merged)
-        elif _is_due(state, now):
-            due_cards.append(merged)
+        entry = cards.get(_key(it.get("term"), it.get("reading")))
+        if not entry:
+            new_cards.append({**it, "state": "new"})
+            continue
+        card = _load_card(entry)
+        if card.due <= now:
+            due_cards.append({**it, "state": card.state.name.lower()})
     random.shuffle(due_cards)
     random.shuffle(new_cards)
     out = due_cards[: max(0, limit)]
@@ -125,36 +209,46 @@ def queue(slug: str, limit: int = 20, new_limit: int = 15) -> dict | None:
 
 
 def review(slug: str, term: str, reading: str | None, result: str) -> dict | None:
-    """Record a review ('known' promotes, 'again' resets to box 1).
+    """Record an FSRS grade (again/hard/good/easy) and reschedule the card.
 
-    Returns the updated card state, or None if the collection is missing.
+    Returns the updated card's state, next due time, and predicted
+    retrievability, or None if the collection is missing.
     """
     if collections.get(slug) is None:
         return None
+    rating = _RATINGS.get(result, Rating.Good)
     progress = _read(slug)
     cards = progress["cards"]
     key = _key(term, reading)
-    state = cards.get(key) or {"box": 0, "reps": 0, "lapses": 0}
+    entry = cards.get(key)
+    card = _load_card(entry) if entry else Card()
     now = _now()
-    if result == "known":
-        state["box"] = min(state.get("box", 0) + 1, MAX_BOX)
-        state["reps"] = state.get("reps", 0) + 1
-    else:  # "again"
-        state["box"] = 1
-        state["lapses"] = state.get("lapses", 0) + 1
-    interval = BOX_INTERVALS[state["box"]]
-    state["due"] = _iso(now + timedelta(days=interval))
-    state["last"] = _iso(now)
-    cards[key] = state
+
+    card, _log = _scheduler().review_card(card, rating, review_datetime=now)
+
+    logs = list(entry.get("logs", [])) if entry else []
+    logs.append({"rating": int(rating), "review_datetime": _iso(now)})
+    reps = (entry.get("reps", 0) if entry else 0) + 1
+    lapses = (entry.get("lapses", 0) if entry else 0) + (rating == Rating.Again)
+    cards[key] = {
+        "card": card.to_dict(),
+        "logs": logs,
+        "reps": reps,
+        "lapses": int(lapses),
+    }
 
     day = progress["daily"].setdefault(
         _today(), {"reviews": 0, "known": 0, "again": 0}
     )
     day["reviews"] += 1
-    day["known" if result == "known" else "again"] += 1
+    day["again" if rating == Rating.Again else "known"] += 1
 
     _write(slug, progress)
-    return {"box": state["box"], "due": state["due"]}
+    return {
+        "state": card.state.name.lower(),
+        "due": _iso(card.due),
+        "retrievability": round(_scheduler().get_card_retrievability(card, now), 3),
+    }
 
 
 def stats(slug: str) -> dict | None:
@@ -165,24 +259,27 @@ def stats(slug: str) -> dict | None:
     progress = _read(slug)
     cards = progress["cards"]
     now = _now()
+    sched = _scheduler()
 
     total = 0
     new = learning = young = mature = due = 0
+    retrievabilities: list[float] = []
     for it in coll.get("items", []):
         total += 1
-        state = cards.get(_key(it.get("term"), it.get("reading")))
-        box = (state or {}).get("box", 0)
-        if not state or box == 0:
+        entry = cards.get(_key(it.get("term"), it.get("reading")))
+        if not entry:
             new += 1
             continue
-        if box <= 2:
+        card = _load_card(entry)
+        if card.state in (State.Learning, State.Relearning):
             learning += 1
-        elif box <= 4:
-            young += 1
-        else:
+        elif (card.stability or 0) >= MATURE_STABILITY_DAYS:
             mature += 1
-        if _is_due(state, now):
+        else:
+            young += 1
+        if card.due <= now:
             due += 1
+        retrievabilities.append(sched.get_card_retrievability(card, now))
 
     daily = []
     for i in range(6, -1, -1):
@@ -200,6 +297,11 @@ def stats(slug: str) -> dict | None:
     total_known = sum(d.get("known", 0) for d in progress["daily"].values())
     total_reviews = sum(d.get("reviews", 0) for d in progress["daily"].values())
     accuracy = round(100 * total_known / total_reviews) if total_reviews else None
+    retention = (
+        round(100 * sum(retrievabilities) / len(retrievabilities))
+        if retrievabilities
+        else None
+    )
 
     return {
         "slug": slug,
@@ -211,6 +313,7 @@ def stats(slug: str) -> dict | None:
         "due": due,
         "reviewed_today": progress["daily"].get(_today(), {}).get("reviews", 0),
         "accuracy": accuracy,
+        "retention": retention,
         "daily": daily,
     }
 
